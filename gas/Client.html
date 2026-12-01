@@ -3053,6 +3053,7 @@ function voidRecordIds(last) {
 }
 var COG_ROWS_MAX = 8;   // 1回に記録できる行(サーバーの COGNITIVE_SET_MAX_ と同じ)
 var COG_CODE_MAX = 20;  // レベル・番号の字数
+var COG_DETAIL_DAYS = 5; // 利用者の画面に出す脳トレの日数(1日1枚。12/1 原山さんの決め「直近5日分」)
 function cogBlankRow() {
   return { activity: '', free: '', level: '', number: '', durationMinutes: '', metricOpen: false, metricValue: '', metricUnit: '点' };
 }
@@ -3088,15 +3089,82 @@ function joinCogNotes(notes) {
   var last = notes[notes.length - 1];
   return (notes.map(function (n) { return n.replace(/。+$/, ''); }).join('。') + (/。$/.test(last) ? '。' : '')).slice(0, 300);
 }
-/** 1回分の脳トレ(行と様子)の表示 */
-function cogGroupHtml(g, withDate) {
-  return '<div class="cog-set">' +
-    (withDate ? '<div class="cog-set-date">' + esc(dayLabel(g.date)) + (g.time ? ' ' + esc(g.time) : '') + '</div>' : '') +
-    g.items.map(function (r) {
-      var meta = cogRecordMeta(r);
-      return '<div class="cog-set-line"><span>' + esc(r.activity) + '</span>' + (meta ? '<small>' + meta + '</small>' : '') + '</div>';
-    }).join('') +
-    (g.note ? '<div class="cog-set-note"><b>様子</b>' + esc(g.note) + '</div>' : '') +
+/** 文字の並べ替え(数字は数として。「2」が「10」より先)。全角の数字も半角とみなす */
+function cogNaturalCompare(a, b) {
+  a = halfWidth(a); b = halfWidth(b);
+  if (a === b) return 0;
+  if (a === '') return 1; // 空は後ろ
+  if (b === '') return -1;
+  return a.localeCompare(b, 'ja', { numeric: true });
+}
+/**
+ * 脳トレの記録を日ごとにまとめる(2026-12-01 現場要望「同じ日にやったものが別々に出るので、まとめて分かりやすく」)。
+ * 日の並びは渡した順(新しい順で渡せば新しい日から)。1日の中は内容(プログラム)ごとに、早くやった順(同じ時刻なら名前の順)。
+ * 同じ内容の行はレベル → 番号の順(数字は数として)。様子は同じ文を1回だけ。表示だけのまとめで、記録の値は変えない
+ */
+function cogDayGroups(records) {
+  var days = [], byDate = {};
+  (records || []).forEach(function (r, idx) {
+    var day = byDate[r.date];
+    if (!day) { day = byDate[r.date] = { date: r.date, acts: [], byName: {}, notes: [], late: null }; days.push(day); }
+    var name = String(r.activity || '');
+    var act = day.byName[name];
+    if (!act) { act = day.byName[name] = { name: name, rows: [] }; day.acts.push(act); }
+    act.rows.push({ r: r, idx: idx });
+    var note = String(r.note || '').trim();
+    if (note) day.notes.push({ text: note, t: timeKey(r.time || ''), idx: idx });
+    if (!day.late && lateEntryMark(r)) day.late = r;
+  });
+  days.forEach(function (day) {
+    // 内容の並び: その日に早くやった順(時刻が同じなら名前の順)。新しい順・古い順どちらで渡しても同じ並びになる
+    day.acts.forEach(function (act) {
+      act.first = act.rows.reduce(function (m, x) { var t = timeKey(x.r.time || ''); return m === null || t < m ? t : m; }, null);
+    });
+    day.acts.sort(function (x, y) { return x.first < y.first ? -1 : x.first > y.first ? 1 : cogNaturalCompare(x.name, y.name); });
+    day.acts.forEach(function (act) {
+      act.rows.sort(function (x, y) {
+        return cogNaturalCompare(x.r.level, y.r.level) || cogNaturalCompare(x.r.number, y.r.number) || x.idx - y.idx;
+      });
+      act.rows = act.rows.map(function (x) { return x.r; });
+    });
+    delete day.byName;
+    // 様子: 早い時刻の順に、同じ文は1回だけ
+    day.notes = day.notes.sort(function (x, y) { return x.t < y.t ? -1 : x.t > y.t ? 1 : x.idx - y.idx; })
+      .reduce(function (out, n) { if (out.indexOf(n.text) < 0) out.push(n.text); return out; }, []);
+  });
+  return days;
+}
+/**
+ * 1日分の脳トレを1枚に。内容ごとに、レベル・番号・所要時間(・成果)の表。
+ * どの行も同じレベルなら、レベルは内容の名前の横に1回だけ出す。値の入っていない列は出さない。
+ * options.label: 日付の代わりに出す見出し(省くと「11/27(金)」)
+ */
+function cogDayHtml(day, options) {
+  options = options || {};
+  var has = function (v) { return v !== '' && v != null; };
+  var acts = day.acts.map(function (act) {
+    var rows = act.rows;
+    var levels = rows.map(function (r) { return halfWidth(r.level).trim(); });
+    var oneLevel = levels[0] !== '' && levels.every(function (l) { return l === levels[0]; }) ? rows[0].level : '';
+    var cols = [];
+    if (!oneLevel && rows.some(function (r) { return has(r.level); })) cols.push(['レベル', function (r) { return esc(r.level); }]);
+    if (rows.some(function (r) { return has(r.number); })) cols.push(['番号', function (r) { return esc(r.number); }]);
+    if (rows.some(function (r) { return has(r.durationMinutes); })) cols.push(['所要時間', function (r) { return has(r.durationMinutes) ? esc(r.durationMinutes) + '分' : ''; }]);
+    if (rows.some(function (r) { return has(r.metricValue); })) cols.push(['成果', function (r) { return has(r.metricValue) ? esc(r.metricValue) + esc(r.metricUnit || '') : ''; }]);
+    var table = cols.length
+      ? '<table class="cog-day-table"><thead><tr>' + cols.map(function (c) { return '<th scope="col">' + c[0] + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        rows.map(function (r) { return '<tr>' + cols.map(function (c) { return '<td>' + c[1](r) + '</td>'; }).join('') + '</tr>'; }).join('') +
+        '</tbody></table>'
+      : '';
+    return '<div class="cog-day-act"><div class="cog-day-name"><span>' + esc(act.name) + '</span>' +
+      (oneLevel ? '<em>レベル ' + esc(oneLevel) + '</em>' : '') +
+      (rows.length > 1 ? '<small>' + rows.length + '件</small>' : '') + '</div>' + table + '</div>';
+  }).join('');
+  var late = day.late ? lateEntryMark(day.late).replace(/^ · /, '') : '';
+  return '<div class="cog-day">' +
+    '<div class="cog-day-date">' + (options.label != null ? esc(options.label) : esc(dayLabel(day.date))) + (late ? '<small>' + late + '</small>' : '') + '</div>' +
+    acts +
+    (day.notes.length ? '<div class="cog-set-note"><b>様子</b>' + esc(joinCogNotes(day.notes)) + '</div>' : '') +
     '</div>';
 }
 function cogRowHtml(row, i, count, options) {
@@ -3105,9 +3173,11 @@ function cogRowHtml(row, i, count, options) {
     '<div class="cog-row-head"><b>' + (i + 1) + '</b>' +
     (count > 1 ? '<button class="cog-row-remove" type="button" onclick="Actions.cogRemoveRow(' + i + ')" aria-label="' + (i + 1) + '行目を消す">この行を消す</button>' : '') + '</div>' +
     '<div class="cog-row-grid">' +
-    '<label><span>レベル</span><input maxlength="' + COG_CODE_MAX + '" value="' + esc(row.level) + '" placeholder="例 3" oninput="Actions.cogRow(' + i + ',\'level\',this.value)"></label>' +
-    '<label><span>番号</span><input maxlength="' + COG_CODE_MAX + '" value="' + esc(row.number) + '" placeholder="例 12" oninput="Actions.cogRow(' + i + ',\'number\',this.value)"></label>' +
-    '<label><span>所要時間</span><span class="input-with-unit"><input type="number" min="0" max="600" step="0.1" inputmode="decimal" value="' + esc(row.durationMinutes) + '" placeholder="例 12" oninput="Actions.cogRow(' + i + ',\'durationMinutes\',this.value)"><b>分</b></span></label>' +
+    // 確定・Enter で レベル → 番号 → 所要時間 → 次の行 と進む(2026-12-01 現場要望。Actions.cogKey・cogCompose)
+    '<label><span>レベル</span><input data-cog-row="' + i + '" data-cog-field="level" enterkeyhint="next" autocomplete="off" maxlength="' + COG_CODE_MAX + '" value="' + esc(row.level) + '" placeholder="例 3" oninput="Actions.cogRow(' + i + ',\'level\',this.value)"></label>' +
+    '<label><span>番号</span><input data-cog-row="' + i + '" data-cog-field="number" enterkeyhint="next" autocomplete="off" maxlength="' + COG_CODE_MAX + '" value="' + esc(row.number) + '" placeholder="例 12" oninput="Actions.cogRow(' + i + ',\'number\',this.value)"></label>' +
+    // 所要時間は文字の欄(日本語キーボードの全角の数字・確定でも入るように)。保存する値は今までどおり数字
+    '<label><span>所要時間</span><span class="input-with-unit"><input data-cog-row="' + i + '" data-cog-field="durationMinutes" inputmode="decimal" enterkeyhint="next" autocomplete="off" maxlength="6" value="' + esc(row.durationMinutes) + '" placeholder="例 12" oninput="Actions.cogDuration(' + i + ',this,event)"><b>分</b></span></label>' +
     '</div>' +
     '<label class="cog-row-content"><span>内容</span><select class="form-select" onchange="Actions.cogSelect(' + i + ',this.value)">' + opts + '</select></label>' +
     (row.activity === '__free__' ? '<input class="note-area cog-free" maxlength="120" placeholder="プログラム名を入力" value="' + esc(row.free) + '" oninput="Actions.cogRow(' + i + ',\'free\',this.value)">' : '') +
@@ -3118,6 +3188,59 @@ function cogRowHtml(row, i, count, options) {
         }).join('') + '</select></label></div>'
       : '<button class="cog-metric-open" type="button" onclick="Actions.cogMetricOpen(' + i + ')">＋ 成果の数値も記録する</button>') +
     '</div>';
+}
+
+/**
+ * 行を足して前の行から入っただけの行か(2026-12-01)。番号・所要時間・成果が空で、
+ * 内容・その他の記載・レベルが引き継いだときのまま。打って消した・選び直して戻した場合も、値が同じなら「入っただけ」
+ */
+function cogRowOnlyCopied(row) {
+  var c = row && row.copied;
+  if (!c) return false;
+  var blank = function (v) { return String(v == null ? '' : v).trim() === ''; };
+  var same = function (a, b) { return String(a == null ? '' : a).trim() === String(b == null ? '' : b).trim(); };
+  return blank(row.number) && blank(row.durationMinutes) && blank(row.metricValue) &&
+    same(row.activity, c.activity) && same(row.level, c.level) && (row.activity !== '__free__' || same(row.free, c.free));
+}
+function cogAddAreaHtml(count) {
+  return count < COG_ROWS_MAX
+    ? '<button class="btn-outline cog-add-row" type="button" onclick="Actions.cogAddRow()">＋ 行を足す</button>'
+    : '<p class="section-note">一度に入れられるのは' + COG_ROWS_MAX + '行までです</p>';
+}
+/** 行の入力欄(field = level・number・durationMinutes)。なければ null */
+function cogField(row, field) {
+  return document.querySelector('.cog-rows [data-cog-row="' + row + '"][data-cog-field="' + field + '"]');
+}
+/** 欄へ移る。入っている字は選んでおく(打てば置き換わる) */
+function cogFocusField(row, field) {
+  var el = cogField(row, field);
+  if (!el) return false;
+  el.focus();
+  if (el.select) el.select();
+  return true;
+}
+var COG_FIELD_ORDER = ['level', 'number', 'durationMinutes'];
+var COG_DURATION_DONE = /^[0-9]+\.[0-9]{2}$/; // 所要時間を入れ終えた形(「5.55」)
+/**
+ * 確定・Enter のあとに移る先。レベル → 番号 → 所要時間 → 次の行のレベル。
+ * 最後の行の所要時間のあとはキーボードを閉じる(次は「＋ 行を足す」か様子・保存)
+ */
+function cogFocusNext(el) {
+  var row = Number(el.getAttribute('data-cog-row'));
+  var k = COG_FIELD_ORDER.indexOf(el.getAttribute('data-cog-field'));
+  if (k < 0) return;
+  if (k + 1 < COG_FIELD_ORDER.length ? cogFocusField(row, COG_FIELD_ORDER[k + 1]) : cogFocusField(row + 1, COG_FIELD_ORDER[0])) return;
+  el.blur();
+}
+/** 行だけを描き直す(行を足す・消す)。画面全体を読み直さないので、押してすぐに次の欄へ移れる */
+function cogRedrawRows() {
+  var box = document.querySelector('.cog-rows');
+  var area = document.getElementById('cog-add-area');
+  if (!box || !area || !S.cogOptions) return false;
+  var d = S.cogDraft;
+  box.innerHTML = d.rows.map(function (row, i) { return cogRowHtml(row, i, d.rows.length, S.cogOptions); }).join('');
+  area.innerHTML = cogAddAreaHtml(d.rows.length);
+  return true;
 }
 
 function renderCognitive(app, renderId) {
@@ -3140,13 +3263,14 @@ function renderCognitive(app, renderId) {
     var prevHtml = prev.failed
       ? '<div class="empty-note">前回の記録を読み込めませんでした</div>'
       : prevSet.length
-        ? groupCognitiveSets(prevSet).map(function (g) { return cogGroupHtml(g, true); }).join('') +
+        ? cogDayGroups(prevSet).map(function (day) { return cogDayHtml(day); }).join('') +
           '<button class="btn-outline copy-previous" onclick="Actions.cogCopyPrevious()">↻ 前回と同じ内容を入れる</button>'
         : '<div class="empty-note">前回の脳トレ記録はありません</div>';
     var todayRecords = (today.cognitiveRecords || []).filter(function (c) { return c.userId === user.id; });
     var recordsHtml = todayRecords.length
-      ? groupCognitiveSets(todayRecords).map(function (g) { return cogGroupHtml(g, false).replace('<div class="cog-set">', '<div class="cog-set"><div class="cog-set-date">' + esc(g.time) + '</div>'); }).join('')
+      ? cogDayGroups(todayRecords).map(function (day) { return cogDayHtml(day); }).join('')
       : '<div class="empty-note">本日の脳トレ記録はまだありません</div>';
+    S.cogOptions = options; // 行を足す・消すときに行だけ描き直すため
     var rows = d.rows.map(function (row, i) { return cogRowHtml(row, i, d.rows.length, options); }).join('');
 
     app.innerHTML =
@@ -3163,10 +3287,8 @@ function renderCognitive(app, renderId) {
       '<div class="card cog-prev"><span class="card-label">前回やった内容や様子</span>' + prevHtml + '</div>' +
       recordDateHtml(d, 'Actions.cogDate', '日付') +
       '<div class="card"><span class="card-label">実施プログラム</span>' +
-      '<div class="cog-rows">' + rows + '</div>' +
-      (d.rows.length < COG_ROWS_MAX
-        ? '<button class="btn-outline cog-add-row" type="button" onclick="Actions.cogAddRow()">＋ 行を足す</button>'
-        : '<p class="section-note">一度に入れられるのは' + COG_ROWS_MAX + '行までです</p>') +
+      '<div class="cog-rows" onkeydown="Actions.cogKey(event)">' + rows + '</div>' +
+      '<div id="cog-add-area">' + cogAddAreaHtml(d.rows.length) + '</div>' +
       '<p class="section-note">所要時間や成果の数値は蓄積され、利用者詳細で推移グラフになります。</p></div>' +
       '<div class="card"><span class="card-label">様子（任意）</span>' +
       templateChipsHtml('cognitive', 'cogUseTemplate') +
@@ -3176,6 +3298,10 @@ function renderCognitive(app, renderId) {
       '<div><div class="section-head" style="margin-bottom:8px;"><span class="section-title">本日の脳トレ記録</span></div>' +
       '<div class="record-list">' + recordsHtml + '</div></div>' +
       '</div>' + tabBarHtml('') + '</div></div>';
+    // 「確定」(変換の終わり)は HTML の属性では受けられないので、ここで付ける(行の描き直しでも外れない)
+    var cogBox = app.querySelector('.cog-rows');
+    if (cogBox) cogBox.addEventListener('compositionend', function (e) { Actions.cogCompose(e); });
+    if (S.cogFocus) { cogFocusField(S.cogFocus.row, S.cogFocus.field); S.cogFocus = null; }
   }).catch(function () {
     if (!isCurrentRender(renderId)) return;
     app.innerHTML = renderErrorHtml('脳トレ記録を読み込めませんでした', 'cognitive');
@@ -3639,17 +3765,9 @@ function renderUserDetail(app, userId, renderId) {
       '</div>';
 
     var cognitiveRecords = res.cognitiveRecords || [];
+    // 同じ日の記録は1枚にまとめ、直近5日分を出す(2026-12-01 現場要望。日数は原山さんの決め。以前は1件ずつ5件)。読む記録は今までどおり
     var cognitiveHtml = cognitiveRecords.length
-      ? cognitiveRecords.slice(0, 5).map(function (r, i, list) {
-          var meta = cogRecordMeta(r);
-          // 一緒に保存した行(同じ日・時刻・様子)は、様子を最後の行にだけ出す(2026-11-25 様子はまとめて1つ)
-          var next = list[i + 1];
-          var sameSet = next && next.date === r.date && next.time === r.time && (next.note || '') === (r.note || '');
-          return '<div class="record-line"><b>' + dayLabel(r.date) + '</b><span>' + esc(r.activity) + '</span>' +
-            (meta ? '<small>' + meta + '</small>' : '') +
-            (r.note && !sameSet ? '<small>' + esc(r.note) + '</small>' : '') +
-            (lateEntryMark(r) ? '<small>' + lateEntryMark(r).replace(/^ · /, '') + '</small>' : '') + '</div>';
-        }).join('')
+      ? cogDayGroups(cognitiveRecords).slice(0, COG_DETAIL_DAYS).map(function (day) { return cogDayHtml(day); }).join('')
       : '<div class="empty-note">脳トレ記録はまだありません</div>';
     var cognitiveTrends = cognitiveTrendCards(cognitiveRecords);
 
@@ -7153,15 +7271,75 @@ var Actions = {
     row[field] = max ? String(value || '').slice(0, max) : value;
   },
   cogMetricOpen: function (i) { S.cogDraft.rows[i].metricOpen = true; render(); },
+  /**
+   * 行を足す。前の行の内容(プログラム)とレベルを最初から入れておく(2026-12-01 現場要望。変えることもできる)。
+   * 番号・所要時間・成果は空。足した行の、まだ空いている最初の欄へ移る
+   */
   cogAddRow: function () {
-    if (S.cogDraft.rows.length >= COG_ROWS_MAX) return;
-    S.cogDraft.rows.push(cogBlankRow());
-    render();
+    var rows = S.cogDraft.rows;
+    if (rows.length >= COG_ROWS_MAX) return;
+    var prev = rows[rows.length - 1] || {};
+    var row = cogBlankRow();
+    row.activity = prev.activity || '';
+    row.free = prev.activity === '__free__' ? (prev.free || '') : '';
+    row.level = prev.level || '';
+    row.metricUnit = prev.metricUnit || row.metricUnit;
+    // 何も入れずに保存したら、この行は使わない(前は空の行を使わなかったのと同じ)。
+    // 「引き継いだときのまま」を値で比べる(打って消しただけなら、まだ足しただけの行。2026-12-01 点検の指摘)
+    row.copied = { activity: row.activity, free: row.free, level: row.level };
+    rows.push(row);
+    var i = rows.length - 1;
+    var field = row.level ? 'number' : 'level';
+    if (cogRedrawRows()) cogFocusField(i, field);
+    else { S.cogFocus = { row: i, field: field }; render(); }
   },
   cogRemoveRow: function (i) {
     if (S.cogDraft.rows.length <= 1) return;
     S.cogDraft.rows.splice(i, 1);
-    render();
+    if (!cogRedrawRows()) render();
+  },
+  /** 所要時間: 全角の数字も半角に、数字と「.」だけにする(保存する値は今までどおり) */
+  cogDuration: function (i, el, e) {
+    var clean = halfWidth(el.value).replace(/[。．]/g, '.').replace(/[^0-9.]/g, '');
+    var dot = clean.indexOf('.');
+    if (dot >= 0) clean = clean.slice(0, dot + 1) + clean.slice(dot + 1).replace(/\./g, '');
+    // 変換中(日本語キーボードの確定前)は欄の字をいじらない
+    if (clean !== el.value && !(e && e.isComposing)) el.value = clean;
+    Actions.cogRow(i, 'durationMinutes', clean);
+    if (e && !e.isComposing) Actions.cogDurationAutoNext(i, el, clean);
+  },
+  /**
+   * 所要時間を入れ終えたら次の行へ(2026-12-01 点検の指摘: iPhone の数字のキーボードには「確定」「次へ」がない)。
+   * 「5.55」のように小数点の下を2桁まで入れたら入れ終えたとみなす(現場の書き方。バイタルの「入れ終えたら次へ」と同じ考え)。
+   * 消している途中(文字が減った)や、欄の途中を直しているときは動かさない。整数だけ(「12」)では動かない
+   */
+  cogDurationAutoNext: function (i, el, value) {
+    var prevLen = Number(el.getAttribute('data-prev-len') || 0); // 欄ごとに覚える(行を足す・消すと欄は作り直される)
+    el.setAttribute('data-prev-len', String(value.length));
+    if (value.length <= prevLen || !COG_DURATION_DONE.test(value)) return;
+    if (document.activeElement !== el) return;
+    if (typeof el.selectionStart === 'number' && el.selectionStart !== null && el.selectionStart < String(el.value).length) return;
+    cogFocusNext(el);
+  },
+  /** Enter(キーボードの「次へ」「改行」)で次の欄へ。変換の確定の Enter は cogCompose が受け持つ */
+  cogKey: function (e) {
+    var el = e.target;
+    if (!el || !el.getAttribute || !el.getAttribute('data-cog-field')) return;
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    cogFocusNext(el);
+  },
+  /** 日本語キーボードの「確定」(変換の終わり)で次の欄へ。確定した字を先に覚えてから移る */
+  cogCompose: function (e) {
+    var el = e.target;
+    if (!el || !el.getAttribute || !el.getAttribute('data-cog-field')) return;
+    if (document.activeElement !== el) return; // 欄の外を押して変換が終わったときは動かさない
+    var i = Number(el.getAttribute('data-cog-row'));
+    var field = el.getAttribute('data-cog-field');
+    if (field === 'durationMinutes') Actions.cogDuration(i, el);
+    else Actions.cogRow(i, field, el.value);
+    if (String(el.value).trim() === '') return; // 何も入っていなければ移らない
+    cogFocusNext(el);
   },
   cogNote: function (value) { S.cogDraft.note = value.slice(0, 300); },
   cogUseTemplate: function (text) {
@@ -7181,7 +7359,10 @@ var Actions = {
         date: (S.cogDraft && S.cogDraft.date) || S.today,
         dateError: '',
         note: joinCogNotes(groups.map(function (g) { return g.note; })),
-        rows: set.slice(0, COG_ROWS_MAX).map(function (p) {
+        // 画面の「前回やった内容」と同じ並び(内容ごと、レベル・番号の順)で入れる
+        rows: cogDayGroups(set).reduce(function (all, day) {
+          return day.acts.reduce(function (acc, act) { return acc.concat(act.rows); }, all);
+        }, []).slice(0, COG_ROWS_MAX).map(function (p) {
           var menuMatch = menuNames.indexOf(p.activity) >= 0;
           return {
             activity: menuMatch ? p.activity : '__free__', free: menuMatch ? '' : p.activity,
@@ -7205,9 +7386,12 @@ var Actions = {
       var activity = (row.activity === '__free__' ? row.free : row.activity || '').trim();
       var touched = activity || filled(row.level) || filled(row.number) || filled(row.durationMinutes) || filled(row.metricValue);
       if (!touched) return; // 何も入れていない行は使わない
+      // 行を足して前の行の内容・レベルが入っただけで、番号・所要時間などを何も入れていない行も使わない(2026-12-01)
+      if (cogRowOnlyCopied(row)) return;
       if (!activity && !problem) problem = (d.rows.length > 1 ? (i + 1) + '行目の' : '') + '内容を選ぶか入力してください';
       items.push({
-        activity: activity, level: String(row.level || '').trim(), number: String(row.number || '').trim(),
+        // 日本語キーボードの全角の数字(「３」)は半角にそろえる(2026-12-01。確定で入れることが増えるため)
+        activity: activity, level: halfWidth(row.level).trim(), number: halfWidth(row.number).trim(),
         durationMinutes: row.durationMinutes, metricValue: row.metricOpen ? row.metricValue : '', metricUnit: row.metricUnit,
       });
     });
