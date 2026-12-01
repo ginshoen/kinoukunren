@@ -2709,12 +2709,23 @@ button, a, input, select, textarea, .person-row, .menu-action, .exercise-row, .s
 
 /* ---------- 脳トレ: 手書きメモの形(2026-11-25 前回の内容・行ごとのレベル/番号/所要時間/内容・様子) ---------- */
 .cog-prev { gap: 8px; }
-.cog-set { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--input-bg); }
-.cog-set + .cog-set { margin-top: 8px; }
-.cog-set-date { color: var(--green-dark); font-size: 12px; font-weight: 800; }
-.cog-set-line { display: grid; gap: 2px; }
-.cog-set-line span { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
-.cog-set-line small { color: var(--text-aux); font-size: 13px; line-height: 1.5; }
+/* 1日1枚(2026-12-01 現場要望「同じ日にやったものをまとめて」): 日付 → 内容ごとにレベル・番号・所要時間の表 → 様子 */
+.cog-day { display: grid; gap: 8px; padding: 10px 12px 12px; background: #fff; border: 1px solid var(--border); border-radius: 12px; }
+.cog-prev .cog-day { background: var(--input-bg); }
+.cog-day + .cog-day { margin-top: 8px; }
+.record-list .cog-day + .cog-day { margin-top: 0; }
+.cog-day-date { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; color: var(--green-dark); font-size: 13px; font-weight: 800; }
+.cog-day-date small { color: var(--text-aux); font-size: 12px; font-weight: 600; }
+.cog-day-act { display: grid; gap: 4px; min-width: 0; }
+.cog-day-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.cog-day-name span { font-size: 15px; font-weight: 800; overflow-wrap: anywhere; }
+.cog-day-name em { font-style: normal; font-size: 14px; font-weight: 700; color: var(--text-sub); }
+.cog-day-name small { color: var(--text-aux); font-size: 12px; }
+.cog-day-table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+.cog-day-table th { padding: 2px 6px; color: var(--text-aux); font-size: 11px; font-weight: 700; text-align: left; border-bottom: 1px solid var(--border); }
+.cog-day-table td { padding: 5px 6px; color: var(--text); font-weight: 700; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.cog-day-table tbody tr:last-child td { border-bottom: 0; }
+.cog-day .cog-set-note { margin-top: 0; }
 .cog-set-note { margin-top: 4px; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
 .cog-set-note b { margin-right: 8px; color: var(--text-sub); font-size: 12px; }
 .cog-prev .copy-previous { margin-top: 8px; }
