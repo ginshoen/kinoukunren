@@ -2767,6 +2767,9 @@ button, a, input, select, textarea, .person-row, .menu-action, .exercise-row, .s
 .template-picks { margin-top: 9px; }
 .template-picks .card-label { display: block; margin-bottom: 5px; }
 .template-picks .cond-chips { margin: 0; }
+/* 2026-12-02 連絡帳の定型文に長い文(40字以上)が入ったため、2〜3行になるボタンも文字が枠に付かないように。短いボタンの高さは今までどおり */
+.template-picks .cond-chips .chip { padding: 8px 14px; line-height: 1.45; }
+.template-picks + #notebook-comment-input { margin-top: 10px; }
 .template-admin-form { margin-top: 12px; align-items: stretch; }
 
 .progress-tiles { display: grid; grid-template-columns: repeat(4, minmax(110px, 1fr)); gap: 12px; margin-bottom: 16px; }
@@ -3932,7 +3935,7 @@ details.user-extra > .form-grid { padding-bottom: 12px; }
 
   </head>
   <body>
-<script>window.GAS_API_URL='https://script.google.com/macros/s/AKfycbwZXC8fcXBOKT4qIa1vb0EN4MEidEWytZ-HLvsViKN_hH_etIX6_f7MHkVpP449pIJy/exec';window.GAS_API_TOKEN='';window.APP_BUILD='20261201-1140';window.APP_MOCK=false;window.APP_DEMO=false;</script>
+<script>window.GAS_API_URL='https://script.google.com/macros/s/AKfycbwZXC8fcXBOKT4qIa1vb0EN4MEidEWytZ-HLvsViKN_hH_etIX6_f7MHkVpP449pIJy/exec';window.GAS_API_TOKEN='';window.APP_BUILD='20261202-1113';window.APP_MOCK=false;window.APP_DEMO=false;</script>
     <div id="app">
       <div style="padding: 48px; text-align: center; color: #7a8a7d; font-weight: 700">
         読み込み中…
@@ -4839,8 +4842,15 @@ function templatesFor(kind) {
 /**
  * アプリに組み込みの定型文(定型文マスタのシートを書き換えずに足す。シートに同じ文があれば1つだけ出す)。
  * 2026-11-17 現場要望: 休憩時間に介護整体を行ったときに、機能訓練の特記事項へ書けるように
+ * 2026-12-02 現場要望(職員の Teams): 連絡帳「弐番館より」に、体力測定の日・ご利用開始の日の文を足す(職員が書いたとおりの文)
  */
-var BUILTIN_TEMPLATES = { exercise: ['追加で介護整体を行いました'] };
+var BUILTIN_TEMPLATES = {
+  exercise: ['追加で介護整体を行いました'],
+  notebook: [
+    '本日は体力測定を実施していただきました。結果は今月中にお渡しいたします。よろしくお願いいたします。',
+    '本日よりご利用開始となります。無理なく運動を続けていけるよう、一緒に頑張っていきましょう。'
+  ]
+};
 
 function templateChipsHtml(kind, actionName) {
   var list = templatesFor(kind).slice();
@@ -9675,6 +9685,8 @@ function notebookPhraseMarkExercises(text, names) {
 function notebookPhraseCandidates(baseText, finalText, data) {
   var seen = {};
   notebookSentences(baseText).forEach(function (x) { seen[x] = true; });
+  // 組み込みの定型文のボタンで入れた文は集めない(シートの定型文はサーバーが除く。2026-12-02 「本日よりご利用開始」などが文例の候補に入らないように)
+  ((typeof BUILTIN_TEMPLATES !== 'undefined' && BUILTIN_TEMPLATES.notebook) || []).forEach(function (t) { notebookSentences(t).forEach(function (x) { seen[x] = true; }); });
   var names = [];
   (typeof S !== 'undefined' && S.exercises ? S.exercises : []).forEach(function (e) {
     if (e.id === OTHER_EXERCISE_ID || e.id === PREPARATION_EXERCISE_ID) return;
@@ -11971,7 +11983,17 @@ var Actions = {
     Actions.notebookComment(S.notebook.comment); // 文字数カウンターも更新
   },
   notebookUseTemplate: function (text) {
-    var next = ((S.notebook.comment || '').trim() ? S.notebook.comment.trim() + '。' : '') + text;
+    var current = (S.notebook.comment || '').trim();
+    // 今の文章が「。」「！」などで終わっていれば「。」を重ねない(2026-12-02。前は「でした。。本日も」になっていた)
+    var next = (current ? current + (/[。！？!?]$/.test(current) ? '' : '。') : '') + text;
+    if (next.length > NOTEBOOK_COMMENT_MAX && current && text.length <= NOTEBOOK_COMMENT_MAX) {
+      // 2026-12-02 足すと上限を超えるときは、今の文章をこの定型文に入れ替えるか尋ねる(体力測定・ご利用開始の文は40字以上あり、足すだけではほぼ入らないため)
+      if (window.confirm('定型文を足すと' + NOTEBOOK_COMMENT_MAX + '字を超えます。\n\n今の文章を消して、この定型文に入れ替えますか？\n\n「' + text + '」')) {
+        S.notebook.comment = text;
+        Actions.syncNotebookCommentBox(false);
+        return;
+      }
+    }
     if (next.length > NOTEBOOK_COMMENT_MAX) {
       // 上限を超えるときは足さずに知らせる(途中で切れた文にしない)
       var count = document.getElementById('notebook-count');
