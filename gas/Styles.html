@@ -2757,6 +2757,9 @@ button, a, input, select, textarea, .person-row, .menu-action, .exercise-row, .s
 .template-picks { margin-top: 9px; }
 .template-picks .card-label { display: block; margin-bottom: 5px; }
 .template-picks .cond-chips { margin: 0; }
+/* 2026-12-02 連絡帳の定型文に長い文(40字以上)が入ったため、2〜3行になるボタンも文字が枠に付かないように。短いボタンの高さは今までどおり */
+.template-picks .cond-chips .chip { padding: 8px 14px; line-height: 1.45; }
+.template-picks + #notebook-comment-input { margin-top: 10px; }
 .template-admin-form { margin-top: 12px; align-items: stretch; }
 
 .progress-tiles { display: grid; grid-template-columns: repeat(4, minmax(110px, 1fr)); gap: 12px; margin-bottom: 16px; }
