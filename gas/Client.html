@@ -1735,10 +1735,12 @@ function isAppleTouchDevice() {
 
 /**
  * 連絡帳を印刷画面ではなくPDFで渡すか。iPhone/iPad では、ホーム画面のアプリだと印刷画面が出ず、
- * Safari でも通信中は印刷画面が通信の終わるまで待たされるため、PDF(共有メニューの「プリント」)に統一する
+ * Safari でも通信中は印刷画面が通信の終わるまで待たされるため、PDF(共有メニューの「プリント」)に統一した。
+ * 2026-12-13 パソコンもPDFにした(現場「パソコンで印刷すると文字が小さくなる。すべての端末で同じに」)。
+ * ブラウザの印刷画面は用紙・倍率の設定で縮んで出ることがあるため、どの端末も同じPDF(A5横・片面・等倍の設定入り)を作って印刷する
  */
 function notebookUsesPdf() {
-  return isHomeScreenApp() || isAppleTouchDevice();
+  return true;
 }
 
 /** PDF作成のライブラリは連絡帳をPDFにするときだけ読み込む(普段の表示を重くしない) */
@@ -2048,6 +2050,13 @@ function showPdfReady(parts, total, problem) {
           '<button class="btn-outline" onclick="Actions.openPdf(' + i + ')">開く</button>' +
           '</div>';
       }).join('') + '</div>';
+  } else if (!isAppleTouchDevice()) {
+    // パソコン: 共有メニューではなく、PDFを開いて印刷する(2026-12-13)
+    body =
+      '<div class="pdf-ready-title">連絡帳のPDFができました(' + total + '枚)</div>' +
+      '<p>「PDFを開く」を押し、開いたPDFを印刷してください。印刷画面で<b>用紙「A5」・横・片面</b>、倍率は<b>「実際のサイズ」(100%)</b>にします。</p>' +
+      (total > 1 ? '<p>複合機に <b>A5 の紙が ' + total + '枚以上</b> 入っているか、先に確かめてください。</p>' : '') +
+      '<button class="btn-primary" id="pdf-share" onclick="Actions.openPdf(0)">PDFを開く</button>';
   } else {
     body =
       '<div class="pdf-ready-title">連絡帳のPDFができました(' + total + '枚)</div>' +
@@ -2064,7 +2073,7 @@ function showPdfReady(parts, total, problem) {
   }
   box.innerHTML =
     '<div class="pdf-ready-card">' + body +
-    '<p class="section-note">iPadからプリンタが見つからないときは、同じメニューの「ファイルに保存」やメールで事務所のパソコンへ送って印刷できます。</p>' +
+    (isAppleTouchDevice() ? '<p class="section-note">iPadからプリンタが見つからないときは、同じメニューの「ファイルに保存」やメールで事務所のパソコンへ送って印刷できます。</p>' : '') +
     '<button class="btn-outline" onclick="Actions.closePdf()">閉じる</button>' +
     '</div>';
   document.body.appendChild(box);
@@ -2206,6 +2215,7 @@ function renderRoute() {
   if (h === 'admin/master') return renderAdminMaster(app, renderId);
   if (h === 'admin/monthly') return renderAdminMonthly(app, renderId);
   if (h === 'admin/notebook') return renderCommunicationBook(app, renderId);
+  if (h === 'admin/roster') return renderAdminRoster(app);
   return renderCheckin(app);
 }
 
@@ -3550,6 +3560,12 @@ function renderResults(app, renderId) {
       var part = visitDayPart(u, date, r.checkin) === '午後' ? '午後' : '午前';
       groups[part].push({ r: r, u: u });
     });
+    // 午前・午後それぞれ名前の順(ふりがなの五十音順。ふりがなのない方は氏名の文字の順。2026-12-13 現場要望)
+    ['午前', '午後'].forEach(function (k) {
+      var order = {};
+      sortUsersKana(groups[k].map(function (x) { return x.u; })).forEach(function (u, i) { order[u.id] = i; });
+      groups[k].sort(function (a, b) { return order[a.u.id] - order[b.u.id]; });
+    });
     var total = groups['午前'].length + groups['午後'].length;
     function badge(done, text) {
       return '<span class="results-badge' + (done ? ' done' : '') + '">' + (done ? '✓ ' : '') + esc(text) + '</span>';
@@ -3882,6 +3898,7 @@ var ADMIN_MENU_ITEMS = [
   ['admin/staff',    '🔑', '職員管理',         '職員の追加・権限・PIN再設定'],
   ['admin/master',   '🪪', 'QRカード発行',     '利用者カードの印刷・種目/脳トレメニュー管理'],
   ['admin/monthly',  '📅', '月次レポート',     '月間の実施集計'],
+  ['admin/roster',   '📋', '曜日別 利用者名簿', '曜日・午前午後ごとの利用者一覧(印刷)'],
 ];
 
 /**
@@ -3890,7 +3907,7 @@ var ADMIN_MENU_ITEMS = [
  */
 function renderAdminMenu(app) {
   var icons = { admin: 'chart', 'admin/today': 'check', 'admin/handoffs': 'handoff', 'admin/notebook': 'notebook',
-    'admin/users': 'users', 'admin/staff': 'settings', 'admin/master': 'qr', 'admin/monthly': 'calendar' };
+    'admin/users': 'users', 'admin/staff': 'settings', 'admin/master': 'qr', 'admin/monthly': 'calendar', 'admin/roster': 'users' };
   var buttons = {};
   ADMIN_MENU_ITEMS.forEach(function (it) {
     buttons[it[0]] = (
@@ -3904,7 +3921,7 @@ function renderAdminMenu(app) {
   var rows = [
     ['今日の業務', 'まずは記録漏れと連絡事項を確認', ['admin/today', 'admin/handoffs', 'admin/notebook']],
     ['記録とレポート', '利用者ごとの変化を振り返る', ['admin', 'admin/monthly']],
-    ['登録・設定', '利用者・職員・メニューを管理', ['admin/users', 'admin/staff', 'admin/master']]
+    ['登録・設定', '利用者・職員・メニューを管理', ['admin/users', 'admin/roster', 'admin/staff', 'admin/master']]
   ].map(function (group) {
     return '<section class="menu-group"><div class="section-head"><h2>' + group[0] + '</h2></div><p>' + group[1] + '</p>' +
       '<div class="admin-menu-grid">' + group[2].map(function (route) { return buttons[route]; }).join('') + '</div></section>';
@@ -3933,6 +3950,7 @@ var NAV_ITEMS = [
   ['admin/handoffs', '申し送り'],
   ['admin/notebook', '連絡帳 作成・印刷'],
   ['admin/users', '利用者管理'],
+  ['admin/roster', '曜日別 利用者名簿'],
   ['admin/staff', '職員管理'],
   ['admin/master', '種目マスタ / QR発行'],
   ['admin/monthly', '月次レポート'],
@@ -4861,6 +4879,95 @@ function importCandidates(rows, today, existingUsers) {
   return { list: list, columns: cols };
 }
 
+// ---------------------------------------------------------------- 曜日別 利用者名簿(2026-12-13 現場要望)
+
+/**
+ * 曜日ごと・午前午後ごとの利用者名簿(現場で使っている「弐番館 利用日」の表と同じ形。A4縦で印刷)。
+ * 利用中の方(利用終了でない方)を、利用者管理の「利用曜日」と「曜日ごとの午前・午後」から並べる(記録は読まない)。
+ * 午前・午後が未登録の曜日は「区分なし」の段に出す(黙って落とさない)。各欄は五十音順(ふりがな)。
+ */
+var ROSTER_PARTS = [['午前', '午前'], ['午後', '午後'], ['', '区分なし']];
+
+/** その方の、その曜日の区分('午前' / '午後' / '')。曜日ごとの午前・午後の読み方は registeredDayPart と同じ */
+function rosterDayPart(user, day) {
+  var part = '';
+  String(user.weekdayUsage || '').split(/[,、，\/\s]+/).forEach(function (item) {
+    var pair = item.split(/[:：]/);
+    if (pair.length < 2 || String(pair[0]).replace(/曜日?/g, '').trim().charAt(0) !== day) return;
+    var v = String(pair[1]);
+    part = /午前/.test(v) ? '午前' : /午後/.test(v) ? '午後' : '';
+  });
+  return part;
+}
+
+/** 名簿の中身: days(並べる曜日)・cells[部][曜日] = 利用者の配列 */
+function rosterData(users) {
+  var cells = {};
+  ROSTER_PARTS.forEach(function (p) { cells[p[0]] = {}; });
+  var used = {};
+  sortUsersKana(users).forEach(function (u) {
+    var label = String(u.scheduleLabel || '');
+    WEEKDAYS.forEach(function (day) {
+      if (label.indexOf(day) < 0) return;
+      var part = rosterDayPart(u, day);
+      (cells[part][day] = cells[part][day] || []).push(u);
+      used[day] = true;
+    });
+  });
+  // 月〜金はいつも出す。土・日は利用する方がいるときだけ
+  var days = ['月', '火', '水', '木', '金', '土', '日'].filter(function (d) { return ['月', '火', '水', '木', '金'].indexOf(d) >= 0 || used[d]; });
+  return { days: days, cells: cells };
+}
+
+function renderAdminRoster(app) {
+  var users = activeUsers();
+  var r = rosterData(users);
+  var parts = ROSTER_PARTS.filter(function (p) {
+    if (p[0]) return true;
+    return r.days.some(function (d) { return (r.cells[''][d] || []).length; }); // 区分なしは該当者がいるときだけ
+  });
+  var count = function (part, day) { return (r.cells[part][day] || []).length; };
+  var body = parts.map(function (p) {
+    var rows = Math.max(1, Math.max.apply(null, r.days.map(function (d) { return count(p[0], d); })));
+    var html = '';
+    for (var i = 0; i < rows; i++) {
+      html += '<tr' + (i === 0 ? ' class="roster-part-start"' : '') + '>' +
+        (i === 0 ? '<th class="roster-part" rowspan="' + rows + '" scope="rowgroup">' + p[1] + '</th>' : '') +
+        '<td class="roster-no">' + (i + 1) + '</td>' +
+        r.days.map(function (d) {
+          var u = (r.cells[p[0]][d] || [])[i];
+          return '<td>' + (u ? esc(u.name) : '') + '</td>';
+        }).join('') + '</tr>';
+    }
+    return html;
+  }).join('');
+  var sum = function (fn) { return r.days.map(function (d) { return '<td class="roster-num">' + fn(d) + '</td>'; }).join(''); };
+  var total = function (fn) { return r.days.reduce(function (n, d) { return n + fn(d); }, 0); };
+  var all = function (d) { return parts.reduce(function (n, p) { return n + count(p[0], d); }, 0); };
+  var am = function (d) { return count('午前', d); };
+  var pm = function (d) { return count('午後', d); };
+  var foot =
+    '<tr class="roster-total"><th colspan="2" scope="row">合計</th>' + sum(all) + '<td class="roster-num roster-grand">' + total(all) + '</td></tr>' +
+    '<tr><th colspan="2" scope="row">AM</th>' + sum(am) + '<td class="roster-num roster-grand">' + total(am) + '</td></tr>' +
+    '<tr><th colspan="2" scope="row">PM</th>' + sum(pm) + '<td class="roster-num roster-grand">' + total(pm) + '</td></tr>' +
+    (parts.length > 2 ? '<tr><th colspan="2" scope="row">区分なし</th>' + sum(function (d) { return count('', d); }) + '<td class="roster-num roster-grand">' + total(function (d) { return count('', d); }) + '</td></tr>' : '');
+  var noDay = users.filter(function (u) { return !r.days.some(function (d) { return String(u.scheduleLabel || '').indexOf(d) >= 0; }); });
+  var t = new Date();
+  var content =
+    '<div class="admin-page-head no-print"><div><div class="breadcrumb">曜日別 利用者名簿</div>' +
+    '<div class="admin-h1">曜日・午前午後ごとの利用者</div></div>' +
+    '<div class="admin-actions"><button class="btn-csv" onclick="Actions.printRoster()">🖨 印刷(A4縦)</button></div></div>' +
+    '<p class="section-note no-print">利用者管理の「利用曜日」と「曜日ごとの午前・午後」から作ります(利用終了の方は出ません)。' +
+    '名前が違う段にあるときは、利用者管理でその方の曜日・午前午後を直してください。</p>' +
+    (noDay.length ? '<p class="section-note no-print">利用曜日が未登録の方(名簿に出ません): ' + noDay.map(function (u) { return esc(u.name); }).join('、') + '</p>' : '') +
+    '<section class="roster-sheet" aria-label="曜日別 利用者名簿">' +
+    '<header class="roster-head"><b>弐番館　利用日</b><span>' + (t.getMonth() + 1) + '月' + t.getDate() + '日 作成</span></header>' +
+    '<div class="roster-scroll"><table class="roster-table"><thead><tr><th colspan="2"></th>' +
+    r.days.map(function (d) { return '<th scope="col">' + d + '曜日</th>'; }).join('') + '<th scope="col" class="roster-grand">計</th></tr></thead>' +
+    '<tbody>' + body.replace(/<\/tr>/g, '<td class="roster-grand"></td></tr>') + '</tbody><tfoot>' + foot + '</tfoot></table></div></section>';
+  app.innerHTML = adminShell('admin/roster', content);
+}
+
 function renderAdminImport(app) {
   var st = S.userImport || {};
   var body;
@@ -5565,7 +5672,7 @@ function familyNotebookTextFrom(topics, kept) {
 var NOTEBOOK_SHORT_OPENING_MAX = 40; // 短い書き出しの長さの上限(これより長いときは運動の名前を出さない)
 
 function fitNotebookItems(items, max, dropped) {
-  var list = items.map(function (it) { return { kind: it.kind, text: it.text, short: it.short || it.text, use: 'text', on: true }; });
+  var list = items.map(function (it) { return { kind: it.kind, text: it.text, short: it.short || it.text, tiny: it.tiny || it.short || it.text, use: 'text', on: true }; });
   var total = function () { return list.reduce(function (n, it) { return n + (it.on ? it[it.use].length : 0); }, 0); };
   var steps = [
     function () { list.forEach(function (it) { if (it.kind === 'closing') it.on = false; }); },
@@ -5574,6 +5681,9 @@ function fitNotebookItems(items, max, dropped) {
     function () { list.forEach(function (it) { if (it.kind === 'info') it.on = false; }); },
     function () { list.forEach(function (it) { if (it.kind === 'opening') it.use = 'short'; }); },
     function () { list.forEach(function (it) { if (it.kind === 'care') it.on = false; }); },
+    // それでも入らないときは、体調の文を省く前に、書き出しから運動の名前を外す(名前は紙の「本日のプログラム」にある。
+    // 2026-12-13 上限を55字にしたため、長い種目名の日に体調の文が消えないように)
+    function () { list.forEach(function (it) { if (it.kind === 'opening') it.use = 'tiny'; }); },
   ];
   for (var i = 0; i < steps.length && total() > max; i++) steps[i]();
   // 体調の文は、大事さの順(rank)の低いものから省く(同じ順なら後ろから)。残った文は今の並びのまま(2026-11-27 原山さん「大事さの順に残す」)
@@ -5595,13 +5705,14 @@ function fitNotebookItems(items, max, dropped) {
  * 連絡文の自動作成(2026-11-17 現場要望で作り直し)。
  * 「本日は◯種目の運動を…」の書き出しはやめ、行った種目の組み合わせで書き分ける。
  *  - 歩行練習・筋力トレーニング・バランス練習・トレーニングパチンコなど少し負荷の強い運動が中心 → しっかり運動したことが伝わる文
- *  - 自転車運動・ロープ運動・脳トレ・介護整体・マッサージ機が中心 → ご自身のペースでゆっくり運動していただいた文
+ *  - ペダル運動(旧 自転車運動)・ロープ運動・脳トレ・介護整体・マッサージ機が中心 → ご自身のペースでゆっくり運動していただいた文
  *  - 両方が同じ数 → 組み合わせて取り組んだ文。どちらでもない種目だけ → 落ち着いた書き方
  * 毎回同じ文にならないよう、書き出し・締めの言い回しを複数用意し、利用者と日付で選ぶ(同じ日の同じ方は同じ文)。
  * variant を変えると(「文章を自動作成し直す」)別の言い回しになる。
  */
 var NOTEBOOK_STRONG_EXERCISE = /歩行|筋力|筋トレ|バランス|パチンコ/;
-var NOTEBOOK_GENTLE_EXERCISE = /自転車|ロープ|脳トレ|整体|マッサージ/;
+// 2026-12-13 種目を現場のボードに合わせ「自転車運動」が「ペダル運動」に(過去の記録のため「自転車」も残す)
+var NOTEBOOK_GENTLE_EXERCISE = /自転車|ペダル|ロープ|脳トレ|整体|マッサージ/;
 var NOTEBOOK_OPENINGS_BY_STYLE = {
   strong: [
     '本日は{ex}など、少し負荷のある運動にしっかり取り組まれました。',
@@ -5901,8 +6012,9 @@ function defaultNotebookComment(data, variant, dropped) {
   // 上限に収まらないときの短い書き出し(行った運動の名前は残す)。運動の名前が長い日(管理画面で40字まで登録できる)は名前を出さない
   // (名前は紙の「本日のプログラム」にある。2026-11-27 点検の指摘「長い種目名が2つ並ぶ日は気がかりが消える」)
   var shortOpening = style !== 'rest' && names.length ? '本日は' + exNames + 'などに取り組まれました。' : opening;
-  if (shortOpening.length > NOTEBOOK_SHORT_OPENING_MAX) shortOpening = '本日も運動に取り組まれました。';
-  items.push({ kind: 'opening', text: opening, short: shortOpening });
+  var tinyOpening = style !== 'rest' && names.length ? '本日も運動に取り組まれました。' : shortOpening;
+  if (shortOpening.length > NOTEBOOK_SHORT_OPENING_MAX) shortOpening = tinyOpening;
+  items.push({ kind: 'opening', text: opening, short: shortOpening, tiny: tinyOpening });
   var family = familyNotebookItemsFrom(t, read.kept);
   // 「しっかり」系の書き出しのあとに「意欲的に取り組まれました。」を重ねない
   if (opening.indexOf('意欲') >= 0 || style === 'strong' || style === 'mixed') family = family.filter(function (it) { return it.text !== '意欲的に取り組まれました。'; });
@@ -5934,9 +6046,15 @@ function defaultNotebookComment(data, variant, dropped) {
  * 2026-11-27 100 → 60字(現場「制限文字数は少なくなったが、文字が小さく空白がある」。原山さん・職員が案A「上限60字・写真と配置は今のまま」を選択)。
  * 上の 14px などは Linux の文字で測った値で、Apple の端末の文字では 100字が 10〜12.5px にしかならなかった。60字なら約15.5〜17px。
  * サーバー(Code.gs NOTEBOOK_COMMENT_MAX_)は100字のまま(古い画面のまま開いている端末からの保存を断らないため)。
- * 自動の文章は defaultNotebookComment → fitNotebookItems で、体調の文を残して60字に収める
+ * 自動の文章は defaultNotebookComment → fitNotebookItems で、体調の文を残して上限に収める。
+ * 2026-12-13 60 → 55字(現場「すべての端末で同じ見た目に。文字はお名前と同じくらいに。枠の大きさを変えずに入る最大の字数を上限に」)。
+ * 文字はお名前と同じ 18px に固定(Styles.html)。紙の欄(幅356px・1行19字)に、バイタル0回・2回・3回の日は3行、1回の日は4行入る。
+ * 3行の日に実際の文(句読点が行頭に来ない分の送りを含む)で測ると56字まで必ず入ったので、1字の余裕をみて55字。
+ * 改行を入れると、その行の残りは使えない(そのときだけ欄に入らず、小さい段階 dense-1〜 になることがある)
+ * 同日、紙面の行間を数値(1.2)に固定した(Styles.html)。書体による欄の高さの違いがなくなり、ヒラギノ・游ゴシック・メイリオ・Osaka の
+ * どれでも欄は4行分(103〜138px)になった。55字(3行)なら、どの書体・バイタルの回数でも1行分の余裕がある
  */
-var NOTEBOOK_COMMENT_MAX = 60;
+var NOTEBOOK_COMMENT_MAX = 55;
 
 /** 自動の文章などを上限に収める。超えるときは上限の中の最後の「。」で切る(文の途中で切らない) */
 function fitNotebookComment(text) {
@@ -5982,15 +6100,18 @@ function notebookCountText(text) {
  * 「弐番館より」欄の文字の大きさの段階(印刷の CSS の dense-1〜5)。左ほど大きい。
  * 2026-11-17 現場要望「連絡帳の文字を全て一回り大きく」で全体を大きくし、段階を1つ足した
  */
-var NOTEBOOK_DENSITY_LEVELS = [' grow-6', ' grow-5', ' grow-4', ' grow-3', ' grow-2', ' grow-1', '', ' dense-1', ' dense-2', ' dense-3', ' dense-4', ' dense-5'];
+var NOTEBOOK_DENSITY_LEVELS = ['', ' dense-1', ' dense-2', ' dense-3', ' dense-4', ' dense-5'];
 /**
- * 先頭の grow-6〜1(22〜17px)は、欄が空いているときだけ fitNotebookSheets が選ぶ大きい段階(2026-11-27 現場「文字が小さく、空白がある」)。
- * 目安(notebookDensity)は '' 以下の段階から選ぶ(大きくするのは実際に測れたときだけ)
+ * 2026-11-27〜12-12 は先頭に grow-6〜1(22〜17px)の大きい段階があり、欄の空きに合わせて文字の大きさが変わっていた。
+ * 2026-12-13 現場「すべての端末で同じに・お名前と同じくらいに」で、標準の '' を 18px(お名前と同じ)に固定し、大きい段階はやめた。
+ * dense-1〜5 は上限より長い以前の文章などで欄に入らないときだけ使う
  */
-var NOTEBOOK_GROW_LEVELS = 6;
+var NOTEBOOK_GROW_LEVELS = 0; // 2026-12-13 から大きい段階はなし(標準の '' がお名前と同じ 18px)
 /**
  * 各段階で欄に入る全角の文字数の目安(バイタルの回数 0〜5回 → 段階ごと)。ヘッドレスChrome(Linux)の印刷の見た目で
- * 測った値の約9割。印刷・PDFの直前には fitNotebookSheets で実際に測り直すので、これは画面の見本と、測れなかったときの予備
+ * 測った値の約9割。印刷・PDFの直前には fitNotebookSheets で実際に測り直すので、これは画面の見本と、測れなかったときの予備。
+ * 値は 2026-11-18 の段階(15.5px始まり)で測ったまま。2026-12-13 に標準を18px・行間固定にしたあとも、上限55字はどの回数でも
+ * バイタル0〜3回では先頭の段階の値以下なので、予備でも小さすぎる文字にはならない(4〜5回の日は予備だと小さめに出る。測り直してはいない)
  */
 var NOTEBOOK_COMMENT_CAPS = [
   // 2026-11-18 「ご家族より」を左の列に戻し、左に綴じ代を取ったので測り直した(6種目・ダミー文)
@@ -6109,7 +6230,7 @@ function confirmNotebookOverflow(overflowSheets, batch) {
 function confirmNotebookDropped(names) {
   if (!names || !names.length) return true;
   var who = names.slice(0, 5).map(function (n) { return n + ' 様'; }).join('、') + (names.length > 5 ? 'ほか' + (names.length - 5) + '名' : '');
-  return window.confirm(who + 'の連絡帳は、自動の文章が60字に入りきらず、体調のことを一部省いています。\n\n' +
+  return window.confirm(who + 'の連絡帳は、自動の文章が' + NOTEBOOK_COMMENT_MAX + '字に入りきらず、体調のことを一部省いています。\n\n' +
     '書き足すときは「キャンセル」を押し、その方の連絡帳を開いて書き足して保存してから印刷してください。' +
     'このまま印刷するときは「OK」を押してください。');
 }
@@ -6153,7 +6274,10 @@ function notebookSheetHtml(data, comment, photo, opts) {
   var editable = !!opts.editable;
   var programRows = notebookProgramRows(data.exercises);
   var programs = programRows.map(function (r, i) {
-    return '<li><span>' + (i + 1) + '</span><b>' + esc(r.name) + '</b><small>' + esc(r.amount) + '</small></li>';
+    // 長い種目名は紙で少し小さくして1行に収める(Styles.html nb-long・nb-xlong。2026-12-13)
+    var len = String(r.name || '').length;
+    var cls = len >= 11 ? ' class="nb-xlong"' : len >= 9 ? ' class="nb-long"' : '';
+    return '<li><span>' + (i + 1) + '</span><b' + cls + '>' + esc(r.name) + '</b><small>' + esc(r.amount) + '</small></li>';
   }).join('');
   if (!programs) programs = '<li class="planned"><b>本日の訓練記録はまだありません</b></li>';
   var attendance = data.checkin
@@ -6322,6 +6446,7 @@ function renderNotebookEntry(app, renderId) {
       '<div class="section-note" id="notebook-saved">' + notebookSavedLabel(S.notebook.entry) + '</div>' +
       '<div id="notebook-error" class="section-note" style="color:var(--alert-text);min-height:18px;"></div>' +
       '<button class="btn-primary" id="notebook-save" style="flex:none;width:100%;" onclick="Actions.saveNotebook(true)">連絡帳を保存する</button>' +
+      '<button class="btn-outline" id="notebook-print-one" style="flex:none;width:100%;" onclick="Actions.printNotebookEntry()">' + uiIcon('notebook') + 'この方の連絡帳を保存して印刷</button>' +
       '<button class="btn-outline" style="flex:none;width:100%;" onclick="Actions.backToMenu()">‹ 記録メニューへ戻る</button>' +
       '</div>' + tabBarHtml('') + '</div></div>';
   }).catch(function (e) {
@@ -6366,6 +6491,12 @@ var NOTEBOOK_PART_LABELS = { all: '全員', '午前': '午前の部', '午後': 
  * 止まったあと端末の用紙の一覧から A5 が消えていた(複合機の A5 が途中で切れた疑い)。紙はアプリでは足せないので、
  * 押す前に要る枚数を大きく見せる
  */
+/** パソコンでPDFを印刷するときの案内(2026-12-13 パソコンもPDFにした) */
+function notebookPcPrintNoteHtml() {
+  return '<p class="section-note">表示している方の分が1つのPDFになります(iPad・iPhone と同じ見た目)。できたら「PDFを開く」を押し、開いたPDFを印刷します。' +
+    '印刷画面で<b>用紙「A5」・横・片面</b>、倍率は<b>「実際のサイズ」(100%)</b>にしてください。「用紙に合わせる」だと大きさが変わります。</p>';
+}
+
 function notebookPaperNoteHtml(count) {
   return '<div class="notebook-paper-note" role="note"><b>先に複合機の A5 の紙を確かめてください</b>' +
     '<span>この印刷で <strong>A5 を ' + count + '枚</strong> 使います。足りないと途中で止まります。</span></div>';
@@ -6384,6 +6515,16 @@ function drawNotebookBatch(app) {
   allBooks.forEach(function (b) { var p = partOf(b); if (p) counts[p] += 1; else unknown += 1; });
   var part = NOTEBOOK_PART_LABELS[S.notebookBatchPart] ? S.notebookBatchPart : 'all';
   var books = part === 'all' ? allBooks : allBooks.filter(function (b) { return partOf(b) === part; });
+  // 個別の連絡帳の入力画面の「この方の連絡帳を印刷」から開いたときは、その方だけ(2026-12-13 現場「一括印刷のあと個別に印刷し直したい」)
+  var only = S.notebookBatchOnly ? allBooks.filter(function (b) { return b.user.id === S.notebookBatchOnly; }) : null;
+  // その日の来所者にいない方(受付がない日など)は、全員分に戻さず「印刷できる分がない」と知らせる(1名のつもりで全員を刷らないように)
+  var onlyMissing = '';
+  if (only && !only.length) {
+    var mu = S.users.filter(function (u) { return u.id === S.notebookBatchOnly; })[0];
+    onlyMissing = mu ? mu.name : 'この方';
+  }
+  if (only) books = only;
+  else only = null;
   S.notebookBatch = books; // 印刷・連絡帳完了は表示している部の方だけ
   var missing = books.filter(function (b) { return !b.entry || !b.entry.updatedAt; });
   var noPhoto = books.filter(function (b) { return !(b.entry && b.entry.hasPhoto); });
@@ -6407,7 +6548,7 @@ function drawNotebookBatch(app) {
         ' onclick="Actions.setNotebookBatchPart(\'' + k + '\')">' + NOTEBOOK_PART_LABELS[k] + ' ' + counts[k] + '名</button>';
     }).join('') + '</div>' +
     (unknown && part !== 'all' ? '<p class="section-note">午前・午後が分からない方が' + unknown + '名います(受付の時刻がなく、区分も未登録)。「全員」で印刷してください。</p>' : '');
-  var who = part === 'all' ? '' : NOTEBOOK_PART_LABELS[part] + 'の';
+  var who = part === 'all' || only ? '' : NOTEBOOK_PART_LABELS[part] + 'の';
   // 自動の文章で体調のことを省いた方(未入力の方)。一覧は高さが限られ見落としやすいので、印刷ボタンの上にまとめて出し、押したときにも確かめる
   var droppedBooks = books.filter(function (b) { return droppedBy[b.user.id]; });
   S.notebookBatchDropped = droppedBooks.map(function (b) { return b.user.name; });
@@ -6420,7 +6561,12 @@ function drawNotebookBatch(app) {
     '<div class="notebook-batch-tools no-print">' +
     '<label class="card-label" for="batch-date">印刷する日</label>' +
     '<input class="select-plain" id="batch-date" type="date" value="' + esc(date) + '" onchange="Actions.openNotebookBatch(this.value)">' +
-    '<span class="card-label">印刷する方</span>' + partChips +
+    '<span class="card-label">印刷する方</span>' +
+    (only
+      ? '<div class="notebook-batch-only"><b>' + esc(onlyMissing || only[0].user.name) + ' 様の分だけ</b>' +
+        (onlyMissing ? '<span>この日の来所者に入っていないため、印刷できる連絡帳がありません。来所の受付を確かめてください。</span>' : '') +
+        '<button type="button" class="btn-outline" onclick="Actions.notebookBatchShowAll()">来所者全員分を表示</button></div>'
+      : partChips) +
     '<div class="notebook-batch-summary"><b>' + who + books.length + '名分</b>' +
     (books.length ? '<span>未入力 ' + missing.length + '名 · 写真なし ' + noPhoto.length + '名</span>' : '') + '</div>' +
     (books.length ? '<ul class="notebook-batch-list">' + listHtml + '</ul>'
@@ -6428,8 +6574,10 @@ function drawNotebookBatch(app) {
     (books.length ? droppedNote + (notebookUsesPdf()
       ? notebookPaperNoteHtml(books.length) +
         '<button class="btn-primary" id="batch-print" onclick="Actions.printNotebookBatch()">🖨 ' + who + books.length + '名分をPDFにして印刷</button>' +
-        '<p class="section-note">全員分が1つのPDFになります。できたら「印刷する」を押し、出てきたメニューから「プリント」(または「カンタン入出力」)を選びます。PDFには「片面・A5」の設定が入っています。プリント画面で「両面」がオフ、用紙が「A5」になっているかだけ確かめてください。</p>' +
-        '<p class="section-note">iPadで「AirPrintプリンタが見つかりません」と出るときは、同じメニューの「ファイルに保存」やメールで事務所のパソコンへ送るか、事務所のパソコンでこの画面(受付 →「本日の連絡帳をまとめて印刷」)を開いて印刷してください。</p>'
+        (isAppleTouchDevice()
+          ? '<p class="section-note">全員分が1つのPDFになります。できたら「印刷する」を押し、出てきたメニューから「プリント」(または「カンタン入出力」)を選びます。PDFには「片面・A5」の設定が入っています。プリント画面で「両面」がオフ、用紙が「A5」になっているかだけ確かめてください。</p>' +
+            '<p class="section-note">iPadで「AirPrintプリンタが見つかりません」と出るときは、同じメニューの「ファイルに保存」やメールで事務所のパソコンへ送るか、事務所のパソコンでこの画面(受付 →「本日の連絡帳をまとめて印刷」)を開いて印刷してください。</p>'
+          : notebookPcPrintNoteHtml())
       : notebookPaperNoteHtml(books.length) +
         '<button class="btn-primary" id="batch-print" onclick="Actions.printNotebookBatch()">🖨 ' + who + books.length + '名分をA5横で印刷</button>' +
         '<button class="btn-outline" id="batch-pdf" onclick="Actions.printNotebookBatch(true)">📄 PDFにする(保存・送る)</button>' +
@@ -8270,12 +8418,36 @@ var Actions = {
     btn.textContent = opened ? '閉じる' : '続きを見る';
   },
   /** fresh=true: 受付から開いたとき。本日・今の時刻の部から始める。part を渡すとその部で開く(管理画面の「全員分」は 'all') */
-  openNotebookBatch: function (date, fresh, part) {
+  openNotebookBatch: function (date, fresh, part, onlyUserId) {
     S.notebookBatchDate = date || S.today;
+    S.notebookBatchOnly = onlyUserId || ''; // 1名だけ(個別の入力画面の印刷ボタン)。ほかの開き方では全員
     if (part) S.notebookBatchPart = part;
     else if (fresh) S.notebookBatchPart = defaultNotebookBatchPart(S.notebookBatchDate);
     if (location.hash.replace(/^#\/?/, '') === 'notebook-print') render();
     else go('notebook-print');
+  },
+  /** 1名だけの表示から、来所者全員分の表示にもどす */
+  notebookBatchShowAll: function () {
+    S.notebookBatchOnly = '';
+    drawNotebookBatch(document.getElementById('app'));
+  },
+  /**
+   * 個別の連絡帳の入力画面から、この方の連絡帳だけを印刷する(2026-12-13 現場「一括印刷のあと個別に印刷し直したい」)。
+   * 入力中の写真・文章を保存してから、まとめて印刷の画面をこの方1名だけで開く(文字合わせ・PDF・印刷済みの印はまとめて印刷と同じ)
+   */
+  printNotebookEntry: function () {
+    var user = currentUser();
+    if (!user || !S.notebook.data) return;
+    var btn = document.getElementById('notebook-print-one');
+    var label = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.textContent = '保存しています…'; }
+    Actions.saveNotebook(false).then(function () {
+      clearRpcCache(); // 保存した内容で連絡帳を読み直す
+      Actions.openNotebookBatch(S.today, false, 'all', user.id);
+    }).catch(function () {
+      // 保存できなかったときは印刷しない(理由は saveNotebook が画面に出す)
+      if (btn && document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = label; }
+    });
   },
   /** まとめて印刷する方を切り替える(全員/午前の部/午後の部)。読み込み直さずに描き直す */
   setNotebookBatchPart: function (part) {
@@ -8320,6 +8492,7 @@ var Actions = {
   sharePdf: function (i) {
     var part = pdfReadyPart(i);
     if (!part) return;
+    if (!isAppleTouchDevice()) return Actions.openPdf(i); // パソコンは共有メニューではなくPDFを開いて印刷する
     var file = null;
     try { file = new File([part.blob], part.name, { type: 'application/pdf' }); } catch (e) { file = null; }
     if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -8339,6 +8512,12 @@ var Actions = {
     if (!part) return;
     if (S.pdfUrl) URL.revokeObjectURL(S.pdfUrl);
     S.pdfUrl = URL.createObjectURL(part.blob);
+    // パソコンは新しいタブでPDFを開く(そこから印刷する)。開けないとき(ポップアップを止める設定など)は保存する
+    if (!isAppleTouchDevice()) {
+      var win = null;
+      try { win = window.open(S.pdfUrl, '_blank'); } catch (e) { win = null; }
+      if (win) return;
+    }
     var a = document.createElement('a');
     a.href = S.pdfUrl;
     a.download = part.name;
@@ -8351,6 +8530,19 @@ var Actions = {
     if (box) box.parentNode.removeChild(box);
     S.pdfReady = null;
     if (S.pdfUrl) { URL.revokeObjectURL(S.pdfUrl); S.pdfUrl = null; }
+  },
+  /** 曜日別 利用者名簿を A4縦で印刷する */
+  printRoster: function () {
+    var oldTitle = document.title;
+    document.title = '弐番館_曜日別利用者名簿';
+    document.body.classList.add('roster-print');
+    var cleanup = function () {
+      document.body.classList.remove('roster-print');
+      document.title = oldTitle;
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    withPrintPage('A4 portrait', '10mm', function () { window.print(); });
   },
   printQrCards: function (mode) {
     // 用紙の余白は各シート内で取る(名刺サイズを崩さないよう、ブラウザ側の余白は0にする)
@@ -8740,9 +8932,9 @@ var Mock = (function () {
     ];
     // 本番の移行(applyFieldExerciseList_)と同じく、旧種目は停止にして現場の一覧を足す
     exercises.forEach(function (ex) { ex.active = ex.id === 'prep'; });
-    ['足浴', '歩行練習', '上半身の運動', '自転車運動', 'ボール運動', 'タオルを用いた運動', '脳トレ', '介護整体',
-      '屋外歩行練習（園芸療法）', '飲み込み体操', 'ストレッチ', '体力測定', '筋力トレーニング', 'トレーニングパチンコ',
-      'マッサージ機', '口腔体操', 'バランス練習', 'その他'].forEach(function (name, i) {
+    ['足浴', 'ペダル運動', 'ボール運動', 'タオル運動', '介護整体', 'トレーニングパチンコ', 'ロープ運動（肩・腕運動）',
+      '歩行練習', 'マッサージ機', '体力測定', '棒体操', '筋力トレーニング', '棒踏み体操', '脳トレ',
+      'バランス練習', 'ストレッチ', 'ステップ運動', '手先の運動', '口腔体操', 'その他'].forEach(function (name, i) {
       exercises.splice(1 + i, 0, { id: name === 'その他' ? 'other' : 'f' + i, name: name, shortName: name, amountLabel: '実施時間', amountOptions: ['15分'], qrCode: '', active: true });
     });
     var usersRaw = [
