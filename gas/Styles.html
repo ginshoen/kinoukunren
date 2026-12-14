@@ -2036,6 +2036,9 @@ button.record-line { width: 100%; text-align: left; font: inherit; cursor: point
        2穴パンチの穴(用紙の端から中心まで約12mm・直径約6mm=端から9〜15mm)にかからないよう、
        欄の線を用紙の左端から20mm(余白5mm＋15mm)に置く。PDF(iPad・iPhone)も同じ見た目で画像にする */
     padding: 2mm 2.5mm 1.5mm 15mm !important;
+    /* 行間を数値で固定する(2026-12-13)。normal のままだと書体(Mac・Windows・iPad)ごとに見出しや表の行の高さが変わり、
+       連絡欄の高さが端末で違って、PCだけ文字が小さくなることがあった。1.2 だとヒラギノ・游ゴシック・メイリオで欄の高さがほぼそろう */
+    line-height: 1.2;
     border: 0 !important;
     border-radius: 0 !important;
     box-shadow: none !important;
@@ -2086,20 +2089,19 @@ button.record-line { width: 100%; text-align: left; font: inherit; cursor: point
   .notebook-photo-frame img { max-height: none; border-radius: 5px; }
   .notebook-photo-empty span { font-size: 26px; }
   .notebook-photo-empty small { display: none; } /* 管理画面の「写真を選ぶ」案内は紙に出さない */
-  /* 文章は欄に収まるいちばん大きな文字にする(Client.html の fitNotebookSheets が印刷の直前に測って段階を選ぶ)。
-     2026-11-27 現場「文字が小さく、空白がある」: 15.5px より大きくならなかったので、欄が空いていれば 22px まで大きくする段階(grow-1〜6)を足した */
-  .notebook-comment { flex: 1 1 0; min-height: 0; overflow: hidden; font-size: 15.5px; line-height: 1.5; }
-  .communication-sheet.grow-6 .notebook-comment { font-size: 22px; line-height: 1.45; }
-  .communication-sheet.grow-5 .notebook-comment { font-size: 21px; line-height: 1.45; }
-  .communication-sheet.grow-4 .notebook-comment { font-size: 20px; line-height: 1.45; }
-  .communication-sheet.grow-3 .notebook-comment { font-size: 19px; line-height: 1.45; }
-  .communication-sheet.grow-2 .notebook-comment { font-size: 18px; line-height: 1.45; }
-  .communication-sheet.grow-1 .notebook-comment { font-size: 17px; line-height: 1.45; }
-  .communication-sheet.dense-1 .notebook-comment { font-size: 14px; line-height: 1.5; }
-  .communication-sheet.dense-2 .notebook-comment { font-size: 12.5px; line-height: 1.45; }
-  .communication-sheet.dense-3 .notebook-comment { font-size: 11px; line-height: 1.4; }
-  .communication-sheet.dense-4 .notebook-comment { font-size: 10px; line-height: 1.35; }
+  /* 「弐番館より」の文字はお名前(上の 18px)と同じ大きさに固定する(2026-12-13 現場「すべての端末で同じに・お名前と同じくらいに」)。
+     字数の上限(Client.html NOTEBOOK_COMMENT_MAX)は、この大きさで欄に入る字数。上限より前に保存した長い文章などで
+     欄に入らないときだけ、fitNotebookSheets が dense-1〜5 の小さい段階を選ぶ(切れないための逃げ道) */
+  .notebook-comment { flex: 1 1 0; min-height: 0; overflow: hidden; font-size: 18px; line-height: 1.45; }
+  .communication-sheet.dense-1 .notebook-comment { font-size: 15.5px; line-height: 1.5; }
+  .communication-sheet.dense-2 .notebook-comment { font-size: 14px; line-height: 1.5; }
+  .communication-sheet.dense-3 .notebook-comment { font-size: 12.5px; line-height: 1.45; }
+  .communication-sheet.dense-4 .notebook-comment { font-size: 11px; line-height: 1.4; }
   .communication-sheet.dense-5 .notebook-comment { font-size: 9px; line-height: 1.3; }
+  /* 長い種目名(トレーニングパチンコ・ロープ運動（肩・腕運動）など)は2行に折り返すとプログラム欄が伸び、
+     「弐番館より」の欄が低くなるので、文字を少し小さくして1行に収める(2026-12-13) */
+  .notebook-box.program li b.nb-long { font-size: 12px; }
+  .notebook-box.program li b.nb-xlong { font-size: 10.5px; }
   .communication-sheet.compact-print .notebook-box.program li { min-height: 17px; }
   .communication-sheet.compact-print .notebook-box.program li b,
   .communication-sheet.compact-print .notebook-box.program li small { font-size: 13px; }
@@ -2130,6 +2132,8 @@ button.record-line { width: 100%; text-align: left; font: inherit; cursor: point
   display: grid; gap: 10px; max-width: 760px; margin: 0 auto 20px;
   padding: 16px; background: #fff; border: 1px solid var(--border); border-radius: 16px;
 }
+.notebook-batch-only { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: #f3f6fb; }
+.notebook-batch-only .btn-outline { flex: none; min-height: 44px; }
 .notebook-batch-summary { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; font-size: 15px; }
 .notebook-batch-summary span { color: var(--text-aux); font-size: 13px; }
 .notebook-batch-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 260px; overflow: auto; }
@@ -3920,5 +3924,31 @@ details.user-extra > .form-grid { padding-bottom: 12px; }
   .record-date-error { color: var(--alert-text); font-size: 13px; font-weight: 700; }
   .late-entry { color: #b06000; font-weight: 700; }
   .exercise-slot-note { margin: 4px 2px 0; font-size: 13px; }
+}
+/* ---- 曜日別 利用者名簿(2026-12-13)。画面では横にはみ出すときだけ表を横に動かせる。印刷は A4縦1枚 ---- */
+.roster-sheet { background: #fff; border: 1px solid #d7dce3; border-radius: 12px; padding: 14px; }
+.roster-head { display: flex; align-items: baseline; gap: 16px; padding: 6px 10px; margin-bottom: 8px; background: #2e7d4f; color: #fff; border-radius: 6px; }
+.roster-head b { font-size: 18px; }
+.roster-head span { font-size: 14px; }
+.roster-scroll { overflow-x: auto; }
+.roster-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+.roster-table th, .roster-table td { border: 1px solid #b8c0cc; padding: 3px 6px; height: 26px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.roster-table thead th { background: #eef1f5; text-align: center; font-weight: 700; }
+.roster-table thead th:first-child { width: 76px; }
+.roster-table .roster-part { width: 34px; text-align: center; writing-mode: vertical-rl; letter-spacing: .3em; background: #f7f9fb; font-weight: 700; }
+.roster-table .roster-no { width: 30px; text-align: right; color: #556; font-size: 12px; }
+.roster-table .roster-grand { width: 48px; text-align: right; }
+.roster-table .roster-num { text-align: right; font-weight: 700; }
+.roster-table tr.roster-part-start > * { border-top: 2px solid #6b7686; }
+.roster-table tfoot th { text-align: left; background: #eef1f5; }
+.roster-table tfoot tr.roster-total > * { border-top: 2px solid #6b7686; }
+@media print {
+  body.roster-print .admin-wrap, body.roster-print .admin-frame, body.roster-print .admin-content { display: block !important; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; background: #fff !important; }
+  body.roster-print .admin-mobile-head, body.roster-print .admin-sidebar, body.roster-print .no-print, body.roster-print .tab-bar { display: none !important; }
+  body.roster-print .roster-sheet { border: 0; padding: 0; border-radius: 0; }
+  body.roster-print .roster-scroll { overflow: visible; }
+  body.roster-print .roster-table { min-width: 0; font-size: 12px; }
+  body.roster-print .roster-table th, body.roster-print .roster-table td { height: 5.6mm; padding: 1px 4px; }
+  body.roster-print .roster-head { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 </style>
