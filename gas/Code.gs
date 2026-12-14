@@ -339,6 +339,8 @@ function ensureSchema_() {
   ensureSchemaColumns_();
   // 脳トレメニューの入れ替え(2026-11-16)は見出しを変えないので SCHEMA_VERSION は上げず、別の印で1回だけ行う
   ensureFieldCognitiveMenu_();
+  // 種目マスタの入れ替え(2026-12-13 現場のボードの項目に合わせる)も同じく別の印で1回だけ
+  ensureFieldExerciseList_();
 }
 
 function ensureSchemaColumns_() {
@@ -417,14 +419,26 @@ function ensureSchemaColumns_() {
 }
 
 /**
- * 現場の「実施した運動」一覧(2026-10-28 職員より)。この順でプルダウンに並べる。
+ * 現場の「実施した運動」一覧。この順でプルダウンに並べる。
+ * 2026-10-28 職員より → 2026-12-13 現場のボードの項目カードに合わせて入れ替え(原山さん了承。ボードに2枚ある「ペダル運動」は1つ)。
  * 「その他」は自由入力(ID other)。準備運動(prep)は1コマ目に自動で入るので一覧には出さない。
+ * 一覧を変えたら FIELD_EXERCISE_LIST_PROP の日付も変える(本番の種目マスタを1回だけ入れ替え直す印)。
  */
 var FIELD_EXERCISE_LIST = [
-  '足浴', '歩行練習', '上半身の運動', '自転車運動', 'ボール運動', 'タオルを用いた運動', '脳トレ', '介護整体',
-  '屋外歩行練習（園芸療法）', '飲み込み体操', 'ストレッチ', '体力測定', '筋力トレーニング', 'トレーニングパチンコ',
-  'マッサージ機', '口腔体操', 'バランス練習',
+  '足浴', 'ペダル運動', 'ボール運動', 'タオル運動', '介護整体', 'トレーニングパチンコ', 'ロープ運動（肩・腕運動）',
+  '歩行練習', 'マッサージ機', '体力測定', '棒体操', '筋力トレーニング', '棒踏み体操', '脳トレ',
+  'バランス練習', 'ストレッチ', 'ステップ運動', '手先の運動', '口腔体操',
 ];
+var FIELD_EXERCISE_LIST_PROP = 'EX_LIST_FIELD_20261213'; // 入れ替え済みの印(スクリプトプロパティ)
+/**
+ * 呼び名だけ変わった種目(新しい名前 → 前の名前)。2026-12-13 原山さん決定「A：名前を変えるだけ」。
+ * 前の名前の行のIDをそのまま使って名前だけ書き換えるので、過去の記録・月の集計・グラフは同じ種目として続く
+ * (過去の記録も新しい名前で表示される)。新しい名前の行がすでにあるときは、そちらを使い、前の名前の行は停止になる
+ */
+var FIELD_EXERCISE_RENAMES = {
+  'ペダル運動': '自転車運動',
+  'タオル運動': 'タオルを用いた運動',
+};
 var OTHER_EXERCISE_ID = 'other';
 
 /** 表記ゆれ(全角半角・空白)を無視して種目名を比べる */
@@ -432,20 +446,51 @@ function exerciseNameKey_(name) {
   return String(name || '').normalize('NFKC').replace(/[\s　]/g, '');
 }
 
+/** 種目マスタを現場の一覧に1回だけ合わせる(2026-12-13)。済んでいれば何もしない。失敗してもログインや記録は止めない */
+function ensureFieldExerciseList_() {
+  if (scriptProp_(FIELD_EXERCISE_LIST_PROP)) return;
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return;
+  try {
+    if (PropertiesService.getScriptProperties().getProperty(FIELD_EXERCISE_LIST_PROP)) return;
+    if (applyFieldExerciseList_(sheet_('exercises'))) setScriptProp_(FIELD_EXERCISE_LIST_PROP, new Date().toISOString());
+  } catch (e) {
+    console.error('種目マスタの入れ替えに失敗(次の通信でやり直す): ' + (e && e.message));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /**
- * 種目マスタを現場の一覧に合わせる(「有効」列を足すときに1回だけ)。
- * 名前が一致する既存の種目はIDをそのまま使い(過去の記録とつながる)、ない種目は追加、
- * 一覧にない旧種目は消さずに「有効=false」にする。並びは 準備運動 → 一覧の順 → その他 → 停止中。
+ * 種目マスタを現場の一覧に合わせる(「有効」列を足すとき・2026-12-13 の入れ替えで1回ずつ)。入れ替えたら true、
+ * 見出しが想定と違えば何も書かずに false。
+ * 名前が一致する既存の種目(全角半角・空白は無視)はIDをそのまま使い(過去の記録とつながる。名前は変えない)。FIELD_EXERCISE_RENAMES の
+ * 前の名前の行は、IDをそのままに名前だけ新しくする。どちらもない種目は新しいIDで追加、
+ * 一覧にない旧種目は消さずに「有効=false」にする(過去の記録の名前の表示に使う)。並びは 準備運動 → 一覧の順 → その他 → 停止中。
+ * IDが空の行(手で名前だけ入れた行。アプリは読まない)は、元のまま一番後ろに残す。
+ * 書き込みは空白で埋めた1つの表を1回で書く(途中で失敗しても種目が消えた状態を残さない)。何度実行しても同じ結果になる。
  */
 function applyFieldExerciseList_(sh) {
   var width = HEADERS.exercises.length;
-  var last = sh.getLastRow();
-  var rows = last >= 2 ? sh.getRange(2, 1, last - 1, width).getValues().map(function (r) {
+  var last = Math.max(1, sh.getLastRow());
+  var values = sh.getRange(1, 1, last, width).getValues().map(function (r) {
     return r.map(function (v) { return String(v == null ? '' : v); });
-  }).filter(function (r) { return r[0] !== ''; }) : [];
+  });
+  for (var h = 0; h < width; h++) {
+    if (values[0][h] !== HEADERS.exercises[h]) {
+      console.error('種目マスタの見出しが想定と違うため、入れ替えをしませんでした(' + (h + 1) + '列目「' + values[0][h] + '」)');
+      return false;
+    }
+  }
+  var body = values.slice(1);
+  var rows = body.filter(function (r) { return r[0] !== ''; });
+  var noId = body.filter(function (r) { return r[0] === '' && r.join('') !== ''; });
   var byKey = {};
   var used = {};
-  rows.forEach(function (r) { if (!byKey[exerciseNameKey_(r[1])]) byKey[exerciseNameKey_(r[1])] = r; });
+  rows.forEach(function (r) {
+    if (r[0] === 'prep' || r[0] === OTHER_EXERCISE_ID) return;
+    if (!byKey[exerciseNameKey_(r[1])]) byKey[exerciseNameKey_(r[1])] = r;
+  });
   var stamp = Date.now().toString(36);
   function newRow(id, name) { return [id, name, name, '実施時間', '15分', '', 'true']; }
   var prep = rows.filter(function (r) { return r[0] === 'prep'; })[0] || newRow('prep', '準備運動');
@@ -454,6 +499,16 @@ function applyFieldExerciseList_(sh) {
   var ordered = [prep];
   FIELD_EXERCISE_LIST.forEach(function (name, i) {
     var hit = byKey[exerciseNameKey_(name)];
+    var oldName = FIELD_EXERCISE_RENAMES[name];
+    if ((!hit || used[hit[0]]) && oldName) {
+      var prev = byKey[exerciseNameKey_(oldName)];
+      if (prev && !used[prev[0]]) {
+        // 呼び名だけ変わった種目: IDはそのまま、名前(と、前の名前と同じだった短縮名)を新しい名前に
+        if (exerciseNameKey_(prev[2]) === exerciseNameKey_(prev[1]) || prev[2] === '') prev[2] = name;
+        prev[1] = name;
+        hit = prev;
+      }
+    }
     if (hit && !used[hit[0]]) { hit[6] = 'true'; used[hit[0]] = true; ordered.push(hit); }
     else ordered.push(newRow('ex' + stamp + ('0' + i).slice(-2), name));
   });
@@ -463,16 +518,19 @@ function applyFieldExerciseList_(sh) {
   ordered.push(other);
   rows.forEach(function (r) {
     if (used[r[0]]) return;
+    used[r[0]] = true;
     r[6] = 'false';
     ordered.push(r);
   });
-  ordered = ordered.map(function (r) { while (r.length < width) r.push(''); return r.slice(0, width); });
-  if (last >= 2) sh.getRange(2, 1, last - 1, width).setValues(Array.apply(null, Array(last - 1)).map(function () {
-    return Array.apply(null, Array(width)).map(function () { return ''; });
-  }));
-  sh.getRange(2, 1, ordered.length, width).setNumberFormat('@').setValues(ordered);
+  noId.forEach(function (r) { ordered.push(r); });
+  ordered = ordered.map(function (r) { r = r.slice(); while (r.length < width) r.push(''); return r.slice(0, width); });
+  // 前より行が減ったときは残りを空白で埋めて、同じ1回の書き込みで消す
+  var height = Math.max(body.length, ordered.length);
+  while (ordered.length < height) ordered.push(Array.apply(null, Array(width)).map(function () { return ''; }));
+  sh.getRange(2, 1, height, width).setNumberFormat('@').setValues(ordered);
   invalidateRequestRows_('exercises');
   CacheService.getScriptCache().remove('master-v4-exercises');
+  return true;
 }
 
 /**
@@ -3532,7 +3590,7 @@ function seedDemoRecords_() {
         (Number(p[2][3]) + wobble * 0.1).toFixed(1), p[2][4], '', 'false', '', i === 2 && p[0] === 'd01' ? '右膝の痛みあり' : '', staffName]);
       records.push([id('r'), date, '9:30', p[0], 'prep', '15分', '', '', staffName]);
       records.push([id('r'), date, '9:45', p[0], exId('歩行練習'), '実施', '', i === 2 && p[0] === 'd01' ? '右膝の痛みあるため、負荷量軽めに運動行いました' : '', staffName]);
-      records.push([id('r'), date, '10:00', p[0], exId(i % 2 ? 'ボール運動' : '自転車運動'), '実施', '', '', staffName]);
+      records.push([id('r'), date, '10:00', p[0], exId(i % 2 ? 'ボール運動' : 'ペダル運動'), '実施', '', '', staffName]);
       records.push([id('r'), date, '10:15', p[0], exId('ストレッチ'), '実施', '', '', staffName]);
       if (i % 2 === 0) cognitive.push([id('g'), date, '10:40', p[0], '計算プリント', '集中して取り組まれました。', staffName, '15', String(14 + i), '問']);
     });
@@ -3550,7 +3608,7 @@ function seedDemoRecords_() {
   vitals.push([id('v'), today, '9:10', 'd01', 142, 82, 74, '36.6', 97, '', 'false', '', '体調良好。右膝の痛みあり', staffName]);
   records.push([id('r'), today, '9:30', 'd01', 'prep', '15分', '', '', staffName]);
   records.push([id('r'), today, '9:45', 'd01', exId('歩行練習'), '実施', '', '右膝の痛みあるため、負荷量軽めに運動行いました', staffName]);
-  records.push([id('r'), today, '10:00', 'd01', exId('自転車運動'), '実施', '', '意欲高い', staffName]);
+  records.push([id('r'), today, '10:00', 'd01', exId('ペダル運動'), '実施', '', '意欲高い', staffName]);
   vitals.push([id('v'), today, '9:25', 'd02', 134, 78, 70, '36.3', 98, '', 'false', '', '体調良好', staffName]);
 
   appendRowsNoLock_('checkins', checkins);
