@@ -1938,7 +1938,8 @@ button.record-line { width: 100%; text-align: left; font: inherit; cursor: point
   font-size: 12px;
 }
 .notebook-tools .btn-outline { flex: none; min-height: 42px; padding: 0 16px; }
-.notebook-count { margin-left: auto; font-weight: 800; color: var(--green-dark); }
+.notebook-count { margin-left: auto; font-weight: 800; color: var(--green-dark); white-space: nowrap; }
+.notebook-count.warn { white-space: normal; }
 .notebook-count.warn { color: var(--alert-text); }
 .communication-sheet {
   width: 100%;
@@ -1970,9 +1971,7 @@ button.record-line { width: 100%; text-align: left; font: inherit; cursor: point
 .notebook-meta strong { display: block; font-size: 19px; margin-top: 2px; }
 .notebook-thanks { margin: 12px 0; font-size: 19px; font-weight: 900; }
 .notebook-layout { display: grid; grid-template-columns: 1.1fr .9fr; gap: 14px; }
-.notebook-left { display: grid; grid-template-rows: auto 1fr; gap: 12px; min-width: 0; }
-/* 右の列: 写真の下に「ご家族より」(2026-11-17) */
-.notebook-right { display: grid; grid-template-rows: 1fr auto; gap: 12px; min-width: 0; }
+.notebook-left { display: grid; grid-template-rows: auto 1fr auto; gap: 12px; min-width: 0; }
 .notebook-box { position: relative; border: 2px solid #d8ded8; border-radius: 13px; padding: 22px 18px 14px; min-width: 0; }
 .notebook-box h2 {
   position: absolute;
@@ -1990,7 +1989,7 @@ button.record-line { width: 100%; text-align: left; font: inherit; cursor: point
 .notebook-box.facility h2 { background: #ffd75c; }
 .notebook-box.family { border-color: #86a94b; min-height: 96px; }
 .notebook-box.family h2 { background: #8eae4f; color: #122111; }
-.notebook-box.photo { border-color: #31a8c2; min-height: 360px; padding: 24px 16px 14px; }
+.notebook-box.photo { border-color: #31a8c2; min-height: 470px; padding: 24px 16px 14px; }
 .notebook-box.photo h2 { background: #27a8c8; color: #042c35; }
 .notebook-box.program ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .notebook-box.program li { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: center; min-height: 28px; }
@@ -2004,8 +2003,14 @@ button.record-line { width: 100%; text-align: left; font: inherit; cursor: point
 .notebook-comment:focus { background: #fff9e8; box-shadow: 0 0 0 3px rgba(231,187,72,.25); border-radius: 6px; }
 .family-lines { display: grid; gap: 22px; padding-top: 12px; }
 .family-lines span { display: block; border-bottom: 1px solid #b9c7bc; }
-.notebook-photo-frame { width: 100%; height: 100%; min-height: 310px; display: grid; place-items: center; overflow: hidden; border-radius: 8px; background: #eef6f7; }
+.notebook-photo-frame { width: 100%; height: 100%; min-height: 420px; display: grid; place-items: center; overflow: hidden; border-radius: 8px; background: #eef6f7; }
 .notebook-photo-frame img { width: 100%; height: 100%; max-height: 450px; object-fit: cover; border-radius: 8px; }
+/* 画面(2列)の見本では、写真を枠いっぱいに出す。上限 450px のままだと枠(約500px)より低く、上下に灰色の帯が出ていた(2026-11-19 点検の指摘)。
+   写真の大きさで枠が伸びないよう、枠に重ねて置く。紙・PDF(印刷用の CSS)と、1列になる幅900px以下の画面は今までどおり */
+@media screen and (min-width: 901px) {
+  .notebook-photo-frame { position: relative; }
+  .notebook-photo-frame img { position: absolute; inset: 0; max-height: none; }
+}
 .notebook-photo-empty { display: grid; place-items: center; gap: 5px; color: #55808a; text-align: center; }
 .notebook-photo-empty span { font-size: 44px; font-weight: 900; opacity: .25; }
 .notebook-photo-empty small { max-width: 180px; }
@@ -2037,7 +2042,13 @@ button.record-line { width: 100%; text-align: left; font: inherit; cursor: point
     height: 137mm;
     min-height: 0;
     margin: 0 !important;
-    padding: 2mm 2.5mm 1.5mm !important;
+    /* 左は綴じ代(2026-11-18 現場要望「パンチで穴を開けるので左に余白を」)。
+       2穴パンチの穴(用紙の端から中心まで約12mm・直径約6mm=端から9〜15mm)にかからないよう、
+       欄の線を用紙の左端から20mm(余白5mm＋15mm)に置く。PDF(iPad・iPhone)も同じ見た目で画像にする */
+    padding: 2mm 2.5mm 1.5mm 15mm !important;
+    /* 行間を数値で固定する(2026-12-13)。normal のままだと書体(Mac・Windows・iPad)ごとに見出しや表の行の高さが変わり、
+       連絡欄の高さが端末で違って、PCだけ文字が小さくなることがあった。1.2 だとヒラギノ・游ゴシック・メイリオで欄の高さがほぼそろう */
+    line-height: 1.2;
     border: 0 !important;
     border-radius: 0 !important;
     box-shadow: none !important;
@@ -2057,28 +2068,27 @@ button.record-line { width: 100%; text-align: left; font: inherit; cursor: point
   .notebook-meta div { min-width: 40mm; padding: 1mm 2mm; }
   .notebook-meta small { font-size: 11px; }
   .notebook-meta strong { font-size: 18px; margin-top: 0; }
-  .notebook-thanks { margin: 1mm 0 2.5mm; font-size: 15px; }
+  .notebook-thanks { margin: .5mm 0 2mm; font-size: 15px; }
   .notebook-layout { flex: 1 1 auto; min-height: 0; grid-template-columns: 1.12fr .88fr; gap: 2.5mm; height: auto; }
   /* 左列は縦並び。「弐番館より」欄が残りの高さをちょうど使い、長文でも下の欄へはみ出さない */
   .notebook-left { display: flex !important; flex-direction: column; gap: 3mm; min-height: 0; }
   .notebook-left > .notebook-box { flex: none; }
   .notebook-left > .notebook-box.facility { flex: 1 1 0; min-height: 0; }
-  .notebook-right { display: flex !important; flex-direction: column; gap: 3mm; min-height: 0; min-width: 0; }
-  .notebook-right > .notebook-box.photo { flex: 1 1 0; min-height: 0; }
-  .notebook-right > .notebook-box.family { flex: none; }
   .notebook-box { padding: 4mm 3mm 2mm; border-radius: 6px; border-width: 1.5px; }
   .notebook-box h2 { top: -10px; left: 12px; font-size: 13.5px; padding: 2px 9px; border-radius: 5px; }
-  /* 準備運動＋4コマ=5種目でも記入欄を狭めないよう、種目は2列に並べる */
-  .notebook-box.program ol { grid-template-columns: 1fr 1fr; gap: 1px 4mm; }
-  .notebook-box.program li { min-height: 21px; grid-template-columns: 19px 1fr auto; gap: 5px; }
+  /* 準備運動＋4コマ=5種目でも記入欄を狭めないよう、種目は2列に並べる。
+     2026-11-27「弐番館より」の文字を大きくするため、種目名を 15→14px にして「筋力トレーニング」などが2行に折り返さないようにした
+     (折り返すと種目の欄が伸び、そのぶん「弐番館より」の欄が低くなっていた) */
+  .notebook-box.program ol { grid-template-columns: 1fr 1fr; gap: 1px 3mm; }
+  .notebook-box.program li { min-height: 19px; grid-template-columns: 17px 1fr auto; gap: 3px; }
   .notebook-box.program li.planned { grid-column: 1 / -1; }
-  .notebook-box.program li > span { width: 18px; height: 18px; font-size: 12px; }
-  .notebook-box.program li b { font-size: 15px; }
-  .notebook-box.program li small { font-size: 13px; }
+  .notebook-box.program li > span { width: 17px; height: 17px; font-size: 11.5px; }
+  .notebook-box.program li b { font-size: 14px; line-height: 1.25; }
+  .notebook-box.program li small { font-size: 12px; }
   .notebook-vitals { margin-top: 1.5mm; padding-top: 1.5mm; font-size: 13px; }
   .notebook-vital-grid { margin-top: 1.5mm; padding-top: 0; gap: 1.5mm; }
-  /* 未測定でも手書きできる高さ(約9mm)を残しつつ、項目名・値・単位を詰めて並べる */
-  .nv-cell { grid-template-columns: 1fr auto; grid-template-areas: 'label unit' 'value value'; align-items: baseline; gap: 0 1mm; padding: 1mm 2mm; border-radius: 4px; min-height: 10.5mm; box-sizing: border-box; text-align: left; }
+  /* 未測定でも手書きできる高さ(約8.5mm。2026-11-27 に 10.5mm から詰めた)を残しつつ、項目名・値・単位を詰めて並べる */
+  .nv-cell { grid-template-columns: 1fr auto; grid-template-areas: 'label unit' 'value value'; align-items: baseline; gap: 0 1mm; padding: 1mm 2mm; border-radius: 4px; min-height: 8.5mm; box-sizing: border-box; text-align: left; }
   .nv-label { grid-area: label; font-size: 11px; white-space: nowrap; }
   .nv-unit { grid-area: unit; font-size: 9.5px; white-space: nowrap; }
   .nv-value { grid-area: value; font-size: 17px; min-height: 0; text-align: center; white-space: nowrap; }
@@ -2089,13 +2099,19 @@ button.record-line { width: 100%; text-align: left; font: inherit; cursor: point
   .notebook-photo-frame img { max-height: none; border-radius: 5px; }
   .notebook-photo-empty span { font-size: 26px; }
   .notebook-photo-empty small { display: none; } /* 管理画面の「写真を選ぶ」案内は紙に出さない */
-  /* 文章は欄からはみ出さないよう、長さに応じて段階的に文字を小さくする(Client.html の notebookDensity) */
-  .notebook-comment { flex: 1 1 0; min-height: 0; overflow: hidden; font-size: 15.5px; line-height: 1.5; }
-  .communication-sheet.dense-1 .notebook-comment { font-size: 14px; line-height: 1.5; }
-  .communication-sheet.dense-2 .notebook-comment { font-size: 12.5px; line-height: 1.45; }
-  .communication-sheet.dense-3 .notebook-comment { font-size: 11px; line-height: 1.4; }
-  .communication-sheet.dense-4 .notebook-comment { font-size: 10px; line-height: 1.35; }
+  /* 「弐番館より」の文字はお名前(上の 18px)と同じ大きさに固定する(2026-12-13 現場「すべての端末で同じに・お名前と同じくらいに」)。
+     字数の上限(Client.html NOTEBOOK_COMMENT_MAX)は、この大きさで欄に入る字数。上限より前に保存した長い文章などで
+     欄に入らないときだけ、fitNotebookSheets が dense-1〜5 の小さい段階を選ぶ(切れないための逃げ道) */
+  .notebook-comment { flex: 1 1 0; min-height: 0; overflow: hidden; font-size: 18px; line-height: 1.45; }
+  .communication-sheet.dense-1 .notebook-comment { font-size: 15.5px; line-height: 1.5; }
+  .communication-sheet.dense-2 .notebook-comment { font-size: 14px; line-height: 1.5; }
+  .communication-sheet.dense-3 .notebook-comment { font-size: 12.5px; line-height: 1.45; }
+  .communication-sheet.dense-4 .notebook-comment { font-size: 11px; line-height: 1.4; }
   .communication-sheet.dense-5 .notebook-comment { font-size: 9px; line-height: 1.3; }
+  /* 長い種目名(トレーニングパチンコ・ロープ運動（肩・腕運動）など)は2行に折り返すとプログラム欄が伸び、
+     「弐番館より」の欄が低くなるので、文字を少し小さくして1行に収める(2026-12-13) */
+  .notebook-box.program li b.nb-long { font-size: 12px; }
+  .notebook-box.program li b.nb-xlong { font-size: 10.5px; }
   .communication-sheet.compact-print .notebook-box.program li { min-height: 17px; }
   .communication-sheet.compact-print .notebook-box.program li b,
   .communication-sheet.compact-print .notebook-box.program li small { font-size: 13px; }
@@ -2126,12 +2142,25 @@ button.record-line { width: 100%; text-align: left; font: inherit; cursor: point
   display: grid; gap: 10px; max-width: 760px; margin: 0 auto 20px;
   padding: 16px; background: #fff; border: 1px solid var(--border); border-radius: 16px;
 }
+.notebook-batch-only { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: #f3f6fb; }
+.notebook-batch-only .btn-outline { flex: none; min-height: 44px; }
 .notebook-batch-summary { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; font-size: 15px; }
 .notebook-batch-summary span { color: var(--text-aux); font-size: 13px; }
 .notebook-batch-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 260px; overflow: auto; }
 .notebook-batch-list li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; background: #f3f6f4; font-size: 14px; }
 .notebook-batch-list li small { color: var(--text-aux); text-align: right; }
 .notebook-batch-list li.missing { background: #fff6e0; }
+/* 自動の文章で省いた体調のことの知らせ(入力画面・まとめて印刷の一覧。紙には出さない。2026-11-27) */
+.notebook-dropped { display: grid; gap: 4px; margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: #fff6e0; border: 1px solid #f0d28a; color: #5a4300; font-size: 14px; line-height: 1.55; }
+.notebook-dropped[hidden] { display: none; }
+.notebook-dropped b { font-size: 15px; }
+.notebook-dropped ul { margin: 0; padding-left: 1.2em; }
+.notebook-dropped-mark { color: #8a5a00; font-weight: 700; }
+@media print { .notebook-dropped { display: none !important; } }
+/* 印刷の前の「A5 の紙を入れて」(2026-11-27) */
+.notebook-paper-note { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: #fff6e0; border: 1px solid #f0d28a; font-size: 14px; line-height: 1.5; color: #5a4300; }
+.notebook-paper-note b { font-size: 15px; }
+.notebook-paper-note strong { font-size: 17px; }
 .notebook-batch-sheets { display: grid; gap: 18px; max-width: 1080px; margin: 0 auto; }
 .notebook-batch-sheets .communication-sheet { overflow-x: auto; }
 @media screen and (max-width: 720px) {
@@ -2221,7 +2250,7 @@ button.record-line { width: 100%; text-align: left; font: inherit; cursor: point
 .precaution-banner strong { display: block; font-size: 15px; line-height: 1.6; }
 .precaution-check { display: flex; align-items: center; gap: 8px; margin-top: 9px; font-size: 14px; font-weight: 900; }
 .precaution-check input { width: 24px; height: 24px; accent-color: #a63f20; }
-/* 記録メニューの上の注意点(2026-11-16): 個人目標・既往歴(押して開く)・未登録の項目 */
+/* 記録メニューの上の注意点(2026-11-16): 個人目標・既往歴(2026-11-25 からいつも表示。長いと2行で畳む)・未登録の項目 */
 .care-summary {
   display: grid; gap: 0; padding: 4px 14px; border: 1px solid var(--border); border-radius: 14px; background: #fff;
 }
@@ -2230,16 +2259,32 @@ button.record-line { width: 100%; text-align: left; font: inherit; cursor: point
 .care-label { font-size: 12px; font-weight: 900; color: var(--text-aux); letter-spacing: .04em; }
 .care-text { margin: 0; font-size: 15px; line-height: 1.6; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .care-empty { font-size: 14px; color: var(--text-aux); }
-.care-goal.is-long:not(.is-open) .care-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.care-clamp.is-long:not(.is-open) .care-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .care-more { justify-self: start; min-height: 36px; padding: 0; font-size: 14px; font-weight: 800; }
-.care-history summary {
-  display: flex; align-items: center; min-height: 40px; cursor: pointer; list-style: none;
-  font-size: 15px; font-weight: 800; color: var(--green, #176b52);
-}
-.care-history summary::-webkit-details-marker { display: none; }
-.care-history summary::before { content: "▸"; margin-right: 8px; transition: transform .15s ease; }
-.care-history[open] summary::before { transform: rotate(90deg); }
-.care-history[open] summary { margin-bottom: 4px; }
+/* 記録メニューの「受付を取り消す」(2026-11-25): 押すと確かめの枠を出す */
+.checkin-cancel-open { justify-self: start; min-height: 40px; padding: 0; font-size: 14px; font-weight: 800; color: var(--alert-text); }
+.checkin-cancel-box { display: grid; gap: 10px; margin-top: 6px; padding: 12px; border: 1px solid var(--alert-border); border-radius: 12px; background: var(--alert-bg); }
+.checkin-cancel-box p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--text); }
+.checkin-cancel-box p b { display: block; margin-bottom: 2px; color: var(--alert-text); }
+.checkin-cancel-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.checkin-cancel-actions button { min-height: 44px; padding: 8px 16px; font-size: 15px; }
+.checkin-cancel-actions .btn-danger { background: var(--alert); color: #fff; border-color: var(--alert); }
+/* 実績確認(2026-11-25): 日付の切り替えと、来所者ごとの記録の有無 */
+.results-date { display: grid; gap: 8px; }
+.results-date-input { width: 100%; min-width: 0; min-height: 44px; font-size: 16px; }
+.results-date-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.results-day-btn { flex: none; min-height: 44px; padding: 6px 12px; font-size: 14px; white-space: nowrap; }
+.results-day-btn:disabled { opacity: .45; }
+.results-date-label { text-align: center; font-size: 16px; font-weight: 800; color: var(--text); }
+.results-date-label small { display: block; font-size: 12px; font-weight: 700; color: var(--text-aux); }
+.results-today { justify-self: center; min-height: 36px; font-size: 14px; }
+.results-row .person-main { min-width: 0; }
+.results-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.results-badge { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11.5px; font-weight: 700; line-height: 1.6;
+  color: #5f6368; background: #f1f3f4; }
+.results-badge.done { color: #137333; background: #e6f4ea; }
+.results-row .person-time { white-space: nowrap; }
+@media (max-width: 360px) { .results-day-btn { padding: 6px 8px; font-size: 13px; } }
 .admin-gate { width: 100%; max-width: 440px; display: grid; gap: 14px; }
 .admin-gate .note-area { min-height: 50px; font-size: 20px; letter-spacing: 4px; }
 .admin-gate .btn-primary { width: 100%; }
@@ -2676,6 +2721,45 @@ button, a, input, select, textarea, .person-row, .menu-action, .exercise-row, .s
 .numeric-trend-svg .trend-latest { fill: var(--green-dark); font-weight: 900; }
 .admin-trends { grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); }
 
+/* ---------- 脳トレ: 手書きメモの形(2026-11-25 前回の内容・行ごとのレベル/番号/所要時間/内容・様子) ---------- */
+.cog-prev { gap: 8px; }
+/* 1日1枚(2026-12-01 現場要望「同じ日にやったものをまとめて」): 日付 → 内容ごとにレベル・番号・所要時間の表 → 様子 */
+.cog-day { display: grid; gap: 8px; padding: 10px 12px 12px; background: #fff; border: 1px solid var(--border); border-radius: 12px; }
+.cog-prev .cog-day { background: var(--input-bg); }
+.cog-day + .cog-day { margin-top: 8px; }
+.record-list .cog-day + .cog-day { margin-top: 0; }
+.cog-day-date { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; color: var(--green-dark); font-size: 13px; font-weight: 800; }
+.cog-day-date small { color: var(--text-aux); font-size: 12px; font-weight: 600; }
+.cog-day-act { display: grid; gap: 4px; min-width: 0; }
+.cog-day-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.cog-day-name span { font-size: 15px; font-weight: 800; overflow-wrap: anywhere; }
+.cog-day-name em { font-style: normal; font-size: 14px; font-weight: 700; color: var(--text-sub); }
+.cog-day-name small { color: var(--text-aux); font-size: 12px; }
+.cog-day-table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+.cog-day-table th { padding: 2px 6px; color: var(--text-aux); font-size: 11px; font-weight: 700; text-align: left; border-bottom: 1px solid var(--border); }
+.cog-day-table td { padding: 5px 6px; color: var(--text); font-weight: 700; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.cog-day-table tbody tr:last-child td { border-bottom: 0; }
+.cog-day .cog-set-note { margin-top: 0; }
+.cog-set-note { margin-top: 4px; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.cog-set-note b { margin-right: 8px; color: var(--text-sub); font-size: 12px; }
+.cog-prev .copy-previous { margin-top: 8px; }
+.cog-rows { display: grid; gap: 10px; margin-top: 8px; }
+.cog-row { display: grid; gap: 8px; padding: 10px 12px 12px; border: 1px solid var(--border); border-radius: 12px; }
+.cog-row-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.cog-row-head b { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #f3e8fd; color: #8430b5; font-size: 13px; }
+.cog-row-remove { min-height: 40px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: #fff; color: var(--alert-text); font: inherit; font-size: 13px; font-weight: 700; }
+.cog-row-grid { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 8px; }
+.cog-row-grid label,
+.cog-row-content { display: grid; gap: 5px; min-width: 0; color: var(--text-sub); font-size: 12px; font-weight: 700; }
+.cog-row-grid input {
+  width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: 10px; background: var(--input-bg); color: var(--text); font: inherit; font-size: 16px; font-weight: 800;
+}
+.cog-row .cog-free { min-height: 44px; }
+.cog-row-metric { margin-top: 0; grid-template-columns: 1fr .8fr; }
+.cog-metric-open { justify-self: start; min-height: 40px; padding: 6px 4px; border: 0; background: none; color: var(--green-dark); font: inherit; font-size: 13px; font-weight: 700; }
+.cog-add-row { margin-top: 10px; width: 100%; }
+
 /* ---------- 体力測定: 種目別一括グリッド ---------- */
 .assessment-wide-wrap { align-items: flex-start; }
 .phone.assessment-wide { max-width: 1040px; }
@@ -2687,6 +2771,9 @@ button, a, input, select, textarea, .person-row, .menu-action, .exercise-row, .s
 .template-picks { margin-top: 9px; }
 .template-picks .card-label { display: block; margin-bottom: 5px; }
 .template-picks .cond-chips { margin: 0; }
+/* 2026-12-02 連絡帳の定型文に長い文(40字以上)が入ったため、2〜3行になるボタンも文字が枠に付かないように。短いボタンの高さは今までどおり */
+.template-picks .cond-chips .chip { padding: 8px 14px; line-height: 1.45; }
+.template-picks + #notebook-comment-input { margin-top: 10px; }
 .template-admin-form { margin-top: 12px; align-items: stretch; }
 
 .progress-tiles { display: grid; grid-template-columns: repeat(4, minmax(110px, 1fr)); gap: 12px; margin-bottom: 16px; }
@@ -2799,6 +2886,8 @@ button, a, input, select, textarea, .person-row, .menu-action, .exercise-row, .s
 @media (max-width: 700px) {
   .cognitive-metric-grid { grid-template-columns: 1fr 1fr; }
   .cognitive-metric-grid label:last-child { grid-column: 1 / -1; }
+  .cognitive-metric-grid.cog-row-metric { grid-template-columns: 1fr .8fr; }
+  .cognitive-metric-grid.cog-row-metric label:last-child { grid-column: auto; }
   .assessment-grid-head { display: none; }
   .assessment-grid-row { grid-template-columns: 1fr 1fr; }
   .assessment-person { grid-column: 1 / -1; }
@@ -3065,6 +3154,7 @@ button, a, input, select, textarea, .person-row, .menu-action, .exercise-row, .s
   .slot-main select,
   .assessment-grid-row input,
   .cognitive-metric-grid input,
+  .cog-row-grid input,
   .select-plain,
   .form-grid input,
   .form-grid select {
@@ -3081,6 +3171,7 @@ button, a, input, select, textarea, .person-row, .menu-action, .exercise-row, .s
   .slot-main select:focus,
   .assessment-grid-row input:focus,
   .cognitive-metric-grid input:focus,
+  .cog-row-grid input:focus,
   .select-plain:focus,
   .form-grid input:focus,
   .form-grid select:focus {
@@ -3834,11 +3925,47 @@ details.user-extra > .form-grid { padding-bottom: 12px; }
   .adm-user-actions button { min-width: 0; padding: 0 10px; font-size: 13px; white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) { .kana-chev, .kana-acc-head { transition: none; } }
+/* 測定日・実施日の欄(2026-11-22 現場要望)。今日以外を選んだら黄色にして気づけるようにする */
+@media screen {
+  .record-date { display: flex; flex-direction: column; gap: 6px; }
+  .record-date input[type="date"] { min-height: 48px; font-size: 16px; max-width: 260px; }
+  .record-date.is-past { background: #fef7e0; border-color: #f9ab00; }
+  .record-date-note { color: #b06000; font-size: 13px; font-weight: 700; }
+  .record-date-error { color: var(--alert-text); font-size: 13px; font-weight: 700; }
+  .late-entry { color: #b06000; font-weight: 700; }
+  .exercise-slot-note { margin: 4px 2px 0; font-size: 13px; }
+}
+/* ---- 曜日別 利用者名簿(2026-12-13)。画面では横にはみ出すときだけ表を横に動かせる。印刷は A4縦1枚 ---- */
+.roster-sheet { background: #fff; border: 1px solid #d7dce3; border-radius: 12px; padding: 14px; }
+.roster-head { display: flex; align-items: baseline; gap: 16px; padding: 6px 10px; margin-bottom: 8px; background: #2e7d4f; color: #fff; border-radius: 6px; }
+.roster-head b { font-size: 18px; }
+.roster-head span { font-size: 14px; }
+.roster-scroll { overflow-x: auto; }
+.roster-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+.roster-table th, .roster-table td { border: 1px solid #b8c0cc; padding: 3px 6px; height: 26px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.roster-table thead th { background: #eef1f5; text-align: center; font-weight: 700; }
+.roster-table thead th:first-child { width: 76px; }
+.roster-table .roster-part { width: 34px; text-align: center; writing-mode: vertical-rl; letter-spacing: .3em; background: #f7f9fb; font-weight: 700; }
+.roster-table .roster-no { width: 30px; text-align: right; color: #556; font-size: 12px; }
+.roster-table .roster-grand { width: 48px; text-align: right; }
+.roster-table .roster-num { text-align: right; font-weight: 700; }
+.roster-table tr.roster-part-start > * { border-top: 2px solid #6b7686; }
+.roster-table tfoot th { text-align: left; background: #eef1f5; }
+.roster-table tfoot tr.roster-total > * { border-top: 2px solid #6b7686; }
+@media print {
+  body.roster-print .admin-wrap, body.roster-print .admin-frame, body.roster-print .admin-content { display: block !important; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; background: #fff !important; }
+  body.roster-print .admin-mobile-head, body.roster-print .admin-sidebar, body.roster-print .no-print, body.roster-print .tab-bar { display: none !important; }
+  body.roster-print .roster-sheet { border: 0; padding: 0; border-radius: 0; }
+  body.roster-print .roster-scroll { overflow: visible; }
+  body.roster-print .roster-table { min-width: 0; font-size: 12px; }
+  body.roster-print .roster-table th, body.roster-print .roster-table td { height: 5.6mm; padding: 1px 4px; }
+  body.roster-print .roster-head { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
 </style>
 
   </head>
   <body>
-<script>(function(){var P='nibDemo:';try{var p=Storage.prototype,g=p.getItem,s=p.setItem,r=p.removeItem;p.getItem=function(k){return g.call(this,P+k);};p.setItem=function(k,v){return s.call(this,P+k,v);};p.removeItem=function(k){return r.call(this,P+k);};}catch(e){}})();window.GAS_API_URL='https://script.google.com/macros/s/AKfycbwxIhl346bfQ-c6z5bWQ4aHSMQRU_Gdo_3Pfde9NmL4uJrmrS3XJJ1DYOX-2IRCNVnz/exec';window.GAS_API_TOKEN='';window.APP_BUILD='20261118-1348';window.APP_MOCK=false;window.APP_DEMO=true;</script>
+<script>(function(){var P='nibDemo:';try{var p=Storage.prototype,g=p.getItem,s=p.setItem,r=p.removeItem;p.getItem=function(k){return g.call(this,P+k);};p.setItem=function(k,v){return s.call(this,P+k,v);};p.removeItem=function(k){return r.call(this,P+k);};}catch(e){}})();window.GAS_API_URL='https://script.google.com/macros/s/AKfycbwxIhl346bfQ-c6z5bWQ4aHSMQRU_Gdo_3Pfde9NmL4uJrmrS3XJJ1DYOX-2IRCNVnz/exec';window.GAS_API_TOKEN='';window.APP_BUILD='20261214-1236';window.APP_MOCK=false;window.APP_DEMO=true;</script>
     <div id="app">
       <div style="padding: 48px; text-align: center; color: #7a8a7d; font-weight: 700">
         読み込み中…
@@ -4370,9 +4497,30 @@ function rpc(name) {
     if (!ttl) clearRpcCache(name);
     else if (!writtenSince(name, requestEpoch)) RPC_CACHE[key] = { data: data, expires: Date.now() + ttl };
     return data;
+  }).catch(function (err) {
+    noteCheckinCancelled(err);
+    throw err;
   }).finally(function () { delete RPC_INFLIGHT[key]; });
   if (ttl) RPC_INFLIGHT[key] = request;
   return request;
+}
+
+/**
+ * 保存しようとした方の本日の受付が、別の端末で取り消されていたとき(サーバーが断る。2026-11-25 点検の指摘)。
+ * 各画面の「保存できませんでした」のあとに、サーバーの文(受付し直してから記録して)を出し直し、受付の一覧を読み直す
+ */
+var CHECKIN_CANCELLED_PATTERN = /本日の受付は取り消されています/;
+function noteCheckinCancelled(err) {
+  var message = String((err && err.message) || err || '');
+  if (!CHECKIN_CANCELLED_PATTERN.test(message)) return false;
+  S.todayStatusCache = null;
+  setTimeout(function () {
+    showSaveError(message);
+    rpc('apiRefreshToday').then(function (res) {
+      if (res && res.todayCheckins) S.todayCheckins = res.todayCheckins;
+    }).catch(function () {});
+  }, 0);
+  return true;
 }
 
 /** 未登録端末を管理者PINでGASへペアリングする。 */
@@ -4399,6 +4547,8 @@ function pairDeviceRpc(pin) {
 
 var S = {
   ready: false,
+  cancelCheckin: null,  // 記録メニューの「受付を取り消す」の確かめ中 {userId, busy, blockers}(2026-11-25)
+  resultsDate: '',      // 実績確認で見ている日(空なら今日。2026-11-25)
   // --- 職員ログイン ---
   session: localStorage.getItem('staffSession') || '', // 署名付きセッション(12時間)
   me: null,             // {id, name, role, jobTitle} ログイン中の職員
@@ -4429,7 +4579,7 @@ var S = {
   templates: [],        // 種別ごとの定型文
   notebookPhrases: [],  // 連絡帳の文例(「使う」にしたもの)
   phraseAdmin: { loaded: false, loading: false, list: [], error: '', editId: '' }, // 管理画面「連絡帳の文例」
-  cogDraft: null,       // 脳トレ記録下書き {activity, free, durationMinutes, metricValue, metricUnit, note}
+  cogDraft: null,       // 脳トレ記録下書き {date, note(様子), rows:[{activity, free, level, number, durationMinutes, metricOpen, metricValue, metricUnit}]}
   assessDraft: null,    // 評価記録下書き {type, item, freeItem, result, detail}
   assessBatch: null,    // 体力測定一括入力 {item, entries, message}
   exerciseCache: {},    // userId -> {data, expires}（画面往復時の再通信を削減）
@@ -4722,8 +4872,15 @@ function templatesFor(kind) {
 /**
  * アプリに組み込みの定型文(定型文マスタのシートを書き換えずに足す。シートに同じ文があれば1つだけ出す)。
  * 2026-11-17 現場要望: 休憩時間に介護整体を行ったときに、機能訓練の特記事項へ書けるように
+ * 2026-12-02 現場要望(職員の Teams): 連絡帳「弐番館より」に、体力測定の日・ご利用開始の日の文を足す(職員が書いたとおりの文)
  */
-var BUILTIN_TEMPLATES = { exercise: ['追加で介護整体を行いました'] };
+var BUILTIN_TEMPLATES = {
+  exercise: ['追加で介護整体を行いました'],
+  notebook: [
+    '本日は体力測定を実施していただきました。結果は今月中にお渡しいたします。よろしくお願いいたします。',
+    '本日よりご利用開始となります。無理なく運動を続けていけるよう、一緒に頑張っていきましょう。'
+  ]
+};
 
 function templateChipsHtml(kind, actionName) {
   var list = templatesFor(kind).slice();
@@ -4750,6 +4907,67 @@ function dayLabel(date) {
   var d = new Date(date + 'T00:00:00');
   return (d.getMonth() + 1) + '/' + d.getDate() + '(' + WEEKDAYS[d.getDay()] + ')';
 }
+/**
+ * 脳トレ・HDS-R・MMSE・体力測定の測定日・実施日(2026-11-22 現場要望「実際の測定日を指定して保存」「過去のデータを入れたい」)。
+ * 初めは今日。選べるのは1年前から今日まで(Code.gs recordDateFor_ と同じ。原山さん 11/22 決定)。機能訓練(運動)とバイタルは当日だけ
+ */
+/**
+ * 1年前の同じ日(暦で数える。2/29 の1年前は 2/28)。2026-11-22 点検の指摘: 365日で数えると、2/29 をはさむ年に1年前の同じ日が選べない
+ */
+function oneYearBefore(date) {
+  var p = String(date).split('-');
+  var y = Number(p[0]) - 1, m = Number(p[1]), d = Number(p[2]);
+  var last = new Date(y, m, 0).getDate();
+  return y + '-' + p[1] + '-' + ('0' + Math.min(d, last)).slice(-2);
+}
+function shiftDate(date, days) {
+  var p = String(date).split('-');
+  var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]) + days);
+  return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+}
+function monthDayLabel(date) {
+  var p = String(date).split('-');
+  return Number(p[1]) + '月' + Number(p[2]) + '日';
+}
+/** 選んだ日付を確かめる。空なら今日。範囲の外なら null */
+function recordDateValue(value) {
+  var v = String(value || '').trim();
+  if (!v) return S.today;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || v > S.today || v < oneYearBefore(S.today)) return null;
+  return v;
+}
+/** 測定日の欄(draft.date・draft.dateError を使う)。今日以外を選ぶと黄色にして、どの日の記録になるかを出す */
+function recordDateHtml(draft, action, label) {
+  var date = (draft && draft.date) || S.today;
+  var past = date !== S.today;
+  var error = draft && draft.dateError;
+  return '<div class="card record-date' + (past ? ' is-past' : '') + '"><label class="card-label" for="record-date">' + esc(label) + '</label>' +
+    '<input class="select-plain" id="record-date" type="date" value="' + esc(date) + '" min="' + esc(oneYearBefore(S.today)) +
+    '" max="' + esc(S.today) + '" onchange="' + action + '(this.value)">' +
+    (error ? '<small class="record-date-error" role="alert">' + esc(error) + '</small>' : '') +
+    (past
+      ? '<small class="record-date-note">' + esc(dayLabel(date)) + ' の記録として保存します(今日あとから入力したことも残ります)</small>'
+      : '<small class="section-note">ほかの日に測った結果を入れるときは、日付を変えてください(1年前まで)</small>') +
+    '</div>';
+}
+/** 日付の欄の変更を下書きに入れる。範囲の外なら日付は変えずに知らせる */
+function setRecordDate(draft, value) {
+  var date = recordDateValue(value);
+  var oldest = oneYearBefore(S.today);
+  draft.dateError = date ? '' : '選べるのは1年前(' + oldest.slice(0, 4) + '年' + monthDayLabel(oldest) + ')から今日までです';
+  if (date) draft.date = date;
+}
+/** 保存ボタンの文字。今日以外なら「11月15日の記録として保存」 */
+function recordSaveLabel(date, base) {
+  return date && date !== S.today ? monthDayLabel(date) + 'の記録として保存' : base;
+}
+/** 履歴の「あとから入力」の印(測定日と違う日に入力した記録だけ) */
+function lateEntryMark(r) {
+  var at = String((r && r.enteredAt) || '');
+  if (!at || at.slice(0, 10) === r.date) return '';
+  return ' · <span class="late-entry">あとから入力(' + esc(shortDate(at.slice(0, 10))) + ')</span>';
+}
+
 function monthLabel(m) {
   var p = m.split('-');
   return p[0] + '年' + Number(p[1]) + '月';
@@ -5176,10 +5394,17 @@ function tabBarHtml(active) {
       ' onclick="go(\'' + hash + '\')">' + svg + '<span>' + label + '</span></button>'
     );
   }
+  // 実績確認(2026-11-25 現場要望)。職員みんなに出す。古い Apps Script のままのときは出さない
+  var icoResults =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<rect x="3" y="4" width="18" height="17" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="8" y1="2" x2="8" y2="6"/>' +
+    '<line x1="16" y1="2" x2="16" y2="6"/><polyline points="8.5 14.5 11 17 15.5 12.5"/></svg>';
+  var showResults = S.capabilities.indexOf('dayResults') >= 0;
   return (
     '<nav class="tab-bar" aria-label="主要画面の切り替え">' +
     item('checkin', '', '受付', icoScan) +
     item('users', 'users', '利用者', icoUsers) +
+    (showResults ? item('results', 'results', '実績', icoResults) : '') +
     (isAdmin() ? item('admin', 'admin/menu', '管理', icoAdmin) : '') +
     '</nav>'
   );
@@ -5418,8 +5643,7 @@ function goAfterSave(hash) {
 
 window.addEventListener('hashchange', function () {
   navTrack_();
-  // 記録メニューで開いた「既往歴」は、画面を移ったら閉じる(共用の端末で、次に見た職員に開いたまま見せない)
-  S.menuHistoryOpen = '';
+  S.cancelCheckin = null; // 「受付を取り消す」の確かめは、画面を移ったら閉じる
   window.scrollTo(0, 0);
   render();
 });
@@ -5484,10 +5708,12 @@ function isAppleTouchDevice() {
 
 /**
  * 連絡帳を印刷画面ではなくPDFで渡すか。iPhone/iPad では、ホーム画面のアプリだと印刷画面が出ず、
- * Safari でも通信中は印刷画面が通信の終わるまで待たされるため、PDF(共有メニューの「プリント」)に統一する
+ * Safari でも通信中は印刷画面が通信の終わるまで待たされるため、PDF(共有メニューの「プリント」)に統一した。
+ * 2026-12-13 パソコンもPDFにした(現場「パソコンで印刷すると文字が小さくなる。すべての端末で同じに」)。
+ * ブラウザの印刷画面は用紙・倍率の設定で縮んで出ることがあるため、どの端末も同じPDF(A5横・片面・等倍の設定入り)を作って印刷する
  */
 function notebookUsesPdf() {
-  return isHomeScreenApp() || isAppleTouchDevice();
+  return true;
 }
 
 /** PDF作成のライブラリは連絡帳をPDFにするときだけ読み込む(普段の表示を重くしない) */
@@ -5526,6 +5752,37 @@ function printRulesCss() {
   return S.printRulesCss;
 }
 
+/**
+ * 画面の写し(html2canvas の写しの文書)を、紙に印刷するときと同じ CSS にする(2026-11-27)。
+ * 画面だけの指定(@media screen)を外し、印刷の指定(@media print)は、その場所で中身に置き換える。
+ * 以前は印刷の指定を文書の最後に足していたため、印刷の指定より後ろに書いた普通の指定(連絡帳のバイタル欄など)との
+ * 勝ち負けが紙と逆になり、iPad・iPhone の PDF だけ欄の高さが変わっていた。文字の大きさは紙の並び(fitNotebookSheets)で
+ * 測って選ぶので、PDF では「弐番館より」の下に空きが出ることがあった(バイタル未測定の日で約5mm)
+ */
+function applyPrintCssInPlace(doc) {
+  var skipped = 0;
+  Array.prototype.forEach.call(doc.styleSheets, function (sheet) {
+    var rules;
+    try { rules = sheet.cssRules; } catch (e) { return; }
+    if (!rules) return;
+    for (var k = rules.length - 1; k >= 0; k--) {
+      var media = rules[k].media && rules[k].media.mediaText;
+      if (!media) continue;
+      if (/screen/.test(media) && !/print/.test(media)) { sheet.deleteRule(k); continue; }
+      if (/(^|[\s,])print([\s,]|$)/.test(media)) {
+        var inner = Array.prototype.map.call(rules[k].cssRules || [], function (r) { return r.cssText; });
+        sheet.deleteRule(k);
+        for (var j = inner.length - 1; j >= 0; j--) {
+          try { sheet.insertRule(inner[j], k); } catch (e) { if (!/^@page/i.test(inner[j])) skipped += 1; } // @page は入れられなくてよい
+        }
+      }
+    }
+  });
+  // 入れられなかった指定があれば知らせる(端末のブラウザが受け付けない書き方があると、PDF の見た目が紙と変わるため)
+  if (skipped && typeof console !== 'undefined' && console.warn) console.warn('連絡帳のPDF: 印刷の指定を ' + skipped + ' 件入れられませんでした');
+  return skipped;
+}
+
 /** 連絡帳の写真をPDFに入れるときに使える形か(JPEG の data URL)。使えれば {src, width, height} */
 function notebookPdfPhoto(pdf, sheet) {
   var img = sheet.querySelector('.notebook-photo-frame img');
@@ -5550,7 +5807,6 @@ function notebookPdfPhoto(pdf, sheet) {
 function notebookSheetsToPdf(sheets, onProgress, opts) {
   opts = opts || {};
   return ensurePdfLibs().then(function () {
-    var css = printRulesCss();
     var pdf = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a5', compress: true });
     // 片面・A5・等倍で印刷するようプリンタへ伝える設定を入れる(2026-11-04 現場要望「片面・A5に自動で」)。
     // 対応するプリンタ・アプリではこの設定が既定になる。従わない機種もあるため、画面の案内も残す
@@ -5581,19 +5837,8 @@ function notebookSheetsToPdf(sheets, onProgress, opts) {
           return !!(node.classList && node.classList.contains('communication-sheet') && node.getAttribute('data-pdf-target') !== token);
         },
         onclone: function (doc) {
-          // 画面用(@media screen)の指定は印刷では効かないため外す(色・文字の大きさを紙と同じにする)
-          Array.prototype.forEach.call(doc.styleSheets, function (sheet) {
-            var rules;
-            try { rules = sheet.cssRules; } catch (e) { return; }
-            if (!rules) return;
-            for (var k = rules.length - 1; k >= 0; k--) {
-              var media = rules[k].media && rules[k].media.mediaText;
-              if (media && /screen/.test(media) && !/print/.test(media)) sheet.deleteRule(k);
-            }
-          });
-          var style = doc.createElement('style');
-          style.textContent = css;
-          doc.head.appendChild(style);
+          // 紙に印刷するときと同じ CSS にする(画面だけの指定を外し、印刷の指定をその場所で効かせる。色・文字の大きさ・欄の高さを紙と同じに)
+          applyPrintCssInPlace(doc);
           var el = doc.querySelector('[data-pdf-target="' + token + '"]');
           if (!el) return;
           // 印刷と同じ 200×137mm(A5横から余白5mmを除いた大きさ)にそろえる
@@ -5684,7 +5929,7 @@ function notebookSheetsToPdf(sheets, onProgress, opts) {
   });
 }
 
-var NOTEBOOK_PDF_GROUP_SIZE = 5;          // iPad・iPhone の「PDFにして印刷」は、この人数ずつのPDFに分ける(2026-11-18)
+var NOTEBOOK_PDF_GROUP_SIZE = 5;          // 11/18〜11/26 は iPad・iPhone のまとめて印刷をこの人数ずつに分けていた。11/27 から分けない(makeNotebookPdf の groupSize の仕組みは残す)
 var NOTEBOOK_PDF_PAGE_TIMEOUT_MS = 30000; // 1枚を画像にするのを待つ長さ。これを超えたら作り直す
 
 /** promise が ms 以内に終わらなければ、notebookTimeout の印を付けたエラーにする */
@@ -5778,10 +6023,19 @@ function showPdfReady(parts, total, problem) {
           '<button class="btn-outline" onclick="Actions.openPdf(' + i + ')">開く</button>' +
           '</div>';
       }).join('') + '</div>';
+  } else if (!isAppleTouchDevice()) {
+    // パソコン: 共有メニューではなく、PDFを開いて印刷する(2026-12-13)
+    body =
+      '<div class="pdf-ready-title">連絡帳のPDFができました(' + total + '枚)</div>' +
+      '<p>「PDFを開く」を押し、開いたPDFを印刷してください。印刷画面で<b>用紙「A5」・横・片面</b>、倍率は<b>「実際のサイズ」(100%)</b>にします。</p>' +
+      (total > 1 ? '<p>複合機に <b>A5 の紙が ' + total + '枚以上</b> 入っているか、先に確かめてください。</p>' : '') +
+      '<button class="btn-primary" id="pdf-share" onclick="Actions.openPdf(0)">PDFを開く</button>';
   } else {
     body =
       '<div class="pdf-ready-title">連絡帳のPDFができました(' + total + '枚)</div>' +
       '<p>「印刷・共有する」を押し、出てきたメニューから<b>「プリント」</b>を選んでください。' + paper + '</p>' +
+      (total > 1 ? '<p>複合機に <b>A5 の紙が ' + total + '枚以上</b> 入っているか、先に確かめてください。途中で止まったら、A5 を足して複合機の画面の指示どおりに続けてください。</p>' : '') +
+      '<p class="section-note">メニューに「カンタン入出力」(リコーのアプリ)があれば、それを選んでも印刷できます。用紙サイズ(A5)とトレイを選べます。</p>' +
       '<button class="btn-primary" id="pdf-share" onclick="Actions.sharePdf(0)">印刷・共有する</button>' +
       '<button class="btn-outline" onclick="Actions.openPdf(0)">PDFを開く</button>';
   }
@@ -5792,7 +6046,7 @@ function showPdfReady(parts, total, problem) {
   }
   box.innerHTML =
     '<div class="pdf-ready-card">' + body +
-    '<p class="section-note">iPadからプリンタが見つからないときは、同じメニューの「ファイルに保存」やメールで事務所のパソコンへ送って印刷できます。</p>' +
+    (isAppleTouchDevice() ? '<p class="section-note">iPadからプリンタが見つからないときは、同じメニューの「ファイルに保存」やメールで事務所のパソコンへ送って印刷できます。</p>' : '') +
     '<button class="btn-outline" onclick="Actions.closePdf()">閉じる</button>' +
     '</div>';
   document.body.appendChild(box);
@@ -5915,6 +6169,7 @@ function renderRoute() {
   if (h.indexOf('admin') === 0 && !isAdmin()) return renderNoPermission(app);
   if (h === 'admin/menu') return renderAdminMenu(app);
   if (h === 'admin/staff') return renderAdminStaff(app, renderId);
+  if (h === 'results') return renderResults(app, renderId);
   if (h === 'users') return renderUserList(app, renderId);
   if (h.indexOf('users/') === 0) return renderUserDetail(app, h.slice(6), renderId);
   if (h.indexOf('arrival/') === 0) return renderArrival(app, h.slice(8));
@@ -5933,6 +6188,7 @@ function renderRoute() {
   if (h === 'admin/master') return renderAdminMaster(app, renderId);
   if (h === 'admin/monthly') return renderAdminMonthly(app, renderId);
   if (h === 'admin/notebook') return renderCommunicationBook(app, renderId);
+  if (h === 'admin/roster') return renderAdminRoster(app);
   return renderCheckin(app);
 }
 
@@ -6023,6 +6279,12 @@ function renderCheckin(app) {
       '<span class="check-circle">' + (S.toast.type === 'info' ? 'ℹ' : '✓') + '</span><span>' +
       '<span class="t-title" style="display:block;">' + esc(S.toast.title) + '</span>' +
       '<span class="t-sub">' + esc(S.toast.sub) + '</span></span></button>';
+  } else if (S.toast && S.toast.type === 'notice') {
+    // 押しても何もしない知らせ(受付の取り消しのあとなど)
+    toastHtml =
+      '<div class="toast-success toast-info" role="status"><span class="check-circle">✓</span><span>' +
+      '<span class="t-title" style="display:block;">' + esc(S.toast.title) + '</span>' +
+      '<span class="t-sub">' + esc(S.toast.sub) + '</span></span></div>';
   } else if (S.toast && S.toast.type === 'error') {
     toastHtml =
       '<div class="toast-error" role="alert"><span class="x-circle">✕</span><span>' +
@@ -6190,27 +6452,73 @@ function precautionHtml(user, confirmable) {
 
 /**
  * 記録メニューの上に出す、この方の注意点(2026-11-16 現場要望。原山さんの決め)。
- * 運動の禁止事項・注意点と個人目標は常に出し、既往歴は「既往歴を見る」を押したときだけ開く。
+ * 運動の禁止事項・注意点、個人目標、既往歴をいつも出す(2026-11-25 現場要望「既往歴も目標と同じように押さなくても見られるように」。
+ * 11/16 は既往歴だけ押して開く作りだった)。長いもの(60字超)は2行まで出して「続きを見る」。
  * 個人目標は利用者の詳細と同じく、個別目標進捗の最新(latestGoal)を優先し、なければ利用者マスタの個人目標。
  */
 function userMenuCareHtml(user, latestGoal) {
   var goal = String((latestGoal ? latestGoal.goal : user.goal) || '').trim();
   var history = String(user.medicalHistory || '').trim();
-  var open = S.menuHistoryOpen === user.id;
-  var longGoal = goal.length > 60;
+  function row(cls, label, text) {
+    var isLong = text.length > CARE_TEXT_FOLD_CHARS;
+    return '<div class="care-row care-clamp ' + cls + (isLong ? ' is-long' : '') + '"><span class="care-label">' + label + '</span>' +
+      (text ? '<p class="care-text">' + esc(text) + '</p>' +
+        (isLong ? '<button type="button" class="link-plain care-more" onclick="Actions.toggleCareGoal(this)">続きを見る</button>' : '')
+        : '<span class="care-empty">未登録</span>') + '</div>';
+  }
   return precautionHtml(user, false) +
     '<section class="care-summary" aria-label="この方の注意点">' +
     (String(user.precautions || '').trim() ? '' :
       '<div class="care-row"><span class="care-label">運動の禁止事項・注意点</span><span class="care-empty">未登録</span></div>') +
-    '<div class="care-row care-goal' + (longGoal ? ' is-long' : '') + '"><span class="care-label">個人目標</span>' +
-    (goal ? '<p class="care-text">' + esc(goal) + '</p>' +
-      (longGoal ? '<button type="button" class="link-plain care-more" onclick="Actions.toggleCareGoal(this)">続きを見る</button>' : '')
-      : '<span class="care-empty">未登録</span>') + '</div>' +
-    (history
-      ? '<details class="care-row care-history"' + (open ? ' open' : '') + ' ontoggle="Actions.careHistoryToggle(\'' + user.id + '\', this.open)">' +
-        '<summary>既往歴を見る</summary><p class="care-text">' + esc(history) + '</p></details>'
-      : '<div class="care-row"><span class="care-label">既往歴</span><span class="care-empty">未登録</span></div>') +
+    row('care-goal', '個人目標', goal) +
+    row('care-history', '既往歴', history) +
     '</section>';
+}
+/** 記録メニューの個人目標・既往歴で、これより長いと2行で畳んで「続きを見る」を出す */
+var CARE_TEXT_FOLD_CHARS = 60;
+
+/**
+ * 記録メニューの「受付を取り消す」(2026-11-25 現場要望。お休みの方を間違えて押して受付になったとき)。
+ * 本日の受付だけ。1回目で確かめの文を出し、2回目で取り消す(iPad の確認ダイアログは止められることがあるため画面の中で確かめる)。
+ * その日の記録がある方はサーバーが取り消さずに知らせる(原山さんの決め 11/25)
+ */
+function cancelCheckinHtml(user, checkin) {
+  if (!checkin || checkin.pending || S.capabilities.indexOf('cancelCheckin') < 0) return '';
+  var ask = S.cancelCheckin && S.cancelCheckin.userId === user.id ? S.cancelCheckin : null;
+  if (!ask) {
+    return '<button type="button" class="link-plain checkin-cancel-open" onclick="Actions.cancelCheckinAsk(\'' + user.id + '\')">受付を取り消す</button>';
+  }
+  var blocked = ask.blockers && ask.blockers.length;
+  return '<div class="checkin-cancel-box" role="' + (blocked ? 'alert' : 'group') + '">' +
+    (blocked
+      ? '<p><b>受付は取り消していません。</b>本日すでに「' + esc(ask.blockers.join('・')) + '」の記録があります。' + esc(checkinBlockersGuide(ask.blockers)) + '</p>' +
+        '<div class="checkin-cancel-actions"><button type="button" class="btn-outline" onclick="Actions.cancelCheckinClose()">閉じる</button></div>'
+      : '<p><b>' + esc(user.name) + ' さまの本日の受付を取り消しますか？</b>取り消すと、受付画面の「来所予定(未受付)」に戻ります。取り消した日時と職員名は残ります。</p>' +
+        '<div class="checkin-cancel-actions">' +
+        '<button type="button" class="btn-outline" onclick="Actions.cancelCheckinClose()"' + (ask.busy ? ' disabled' : '') + '>やめる</button>' +
+        '<button type="button" class="btn-danger" onclick="Actions.cancelCheckinRun(\'' + user.id + '\')"' + (ask.busy ? ' disabled' : '') + '>' +
+        (ask.busy ? '取り消しています…' : '受付を取り消す') + '</button></div>') +
+    '</div>';
+}
+
+/**
+ * 受付を取り消せなかったときの案内(2026-11-25 点検の指摘: 脳トレ・体力測定・帰苑は、職員があとから取り消す画面がない)。
+ * 記録ごとに、どこで取り消せるか(取り消せないか)を分けて書く
+ */
+var CHECKIN_BLOCKER_WHERE = {
+  'バイタル': 'staff', '機能訓練': 'staff', '連絡帳': 'staff',
+  '入浴・食事': 'admin', '連絡帳の印刷済み': 'admin',
+  '脳トレ': 'none', '体力測定・評価': 'none', '帰苑': 'none',
+};
+function checkinBlockersGuide(blockers) {
+  var by = { staff: [], admin: [], none: [] };
+  (blockers || []).forEach(function (b) { by[CHECKIN_BLOCKER_WHERE[b] || 'none'].push(b); });
+  var out = ['お休みの方の記録なら、'];
+  if (by.staff.length) out.push(by.staff.join('・') + 'は記録メニューのそれぞれの画面で取り消せます' + (by.staff.indexOf('連絡帳') >= 0 ? '(連絡帳は文章と写真を消して保存)' : '') + '。');
+  if (by.admin.length) out.push(by.admin.join('・') + 'は、管理者が「本日の進捗」の画面で外せます。');
+  if (by.none.length) out.push(by.none.join('・') + 'は、今のアプリでは取り消せないため、管理者に相談してください。');
+  out.push('取り消したあと、もう一度お試しください。');
+  return out.join('');
 }
 
 /** 本日の全記録(15秒キャッシュ)。メニューの状況表示に使う */
@@ -6303,7 +6611,7 @@ function renderUserMenu(app, renderId) {
     var statusHtml =
       '<div class="card today-card session-summary">' +
       '<div class="today-status"><span class="status-dot"></span>' +
-      (checkin ? esc(checkin.time) + ' 受付済み' : '受付記録なし') + '</div>' + partHtml +
+      (checkin ? esc(checkin.time) + ' 受付済み' : '受付記録なし') + '</div>' + partHtml + cancelCheckinHtml(user, checkin) +
       // 押すと、その測定を直す画面になる(体調の書き足し・入力間違いの修正。2026-11-17 現場要望)
       (vital
         ? '<button type="button" class="today-vitals today-vitals-edit" onclick="Actions.goVitalEdit(\'' + esc(vital.id) + '\')" aria-label="本日のバイタルを直す・書き足す">' +
@@ -6538,8 +6846,12 @@ function getTodayExerciseRecords(userId, onFresh) {
   });
 }
 
-/** 準備運動のあとに選ぶ15分コマの数(現場要望で4枠。サーバー側 EXERCISE_SLOT_COUNT と合わせる) */
+/** 準備運動のあとに選ぶ15分コマの数(現場要望で4枠。サーバー側 EXERCISE_SLOT_COUNT と合わせる)。2026-11-22 から1日の合計 */
 var EXERCISE_SLOT_COUNT = 4;
+/** その日に記録済みの、準備運動のほかのコマの数 */
+function exerciseSlotsUsed(records) {
+  return (records || []).filter(function (r) { return r.exerciseId !== PREPARATION_EXERCISE_ID; }).length;
+}
 function emptyExerciseSlots() {
   var slots = [];
   for (var i = 0; i < EXERCISE_SLOT_COUNT; i++) slots.push('');
@@ -6548,12 +6860,13 @@ function emptyExerciseSlots() {
 
 /**
  * 実施済みの運動を1つ直す欄(2026-11-17 現場要望「急にメニューが変わったとき、本日実施済みの項目を修正できるように」)。
- * 準備運動は特記事項だけ直せる。ほかは、本日まだ記録していない種目か「その他」に変えられる。元の記録は取り消しとして残る
+ * 準備運動は特記事項だけ直せる。ほかは、停止中でない運動か「その他」に変えられる(同じ運動が2回あってもよい。2026-11-22)。元の記録は取り消しとして残る
  */
 function exerciseEditHtml(r, edit, doneIds) {
   var isPrep = r.exerciseId === PREPARATION_EXERCISE_ID;
   var options = isPrep ? '' : activeExercises().filter(function (ex) {
-    return ex.id !== PREPARATION_EXERCISE_ID && (ex.id === r.exerciseId || ex.id === OTHER_EXERCISE_ID || !doneIds[ex.id]);
+    // 本日すでにある運動にも変えられる(2026-11-22 現場要望「同じ運動も選べるように」)
+    return ex.id !== PREPARATION_EXERCISE_ID;
   }).map(function (ex) {
     return '<option value="' + esc(ex.id) + '"' + (edit.exerciseId === ex.id ? ' selected' : '') + '>' +
       esc(ex.id === OTHER_EXERCISE_ID ? ex.name + '（内容を入力）' : ex.name) + '</option>';
@@ -6592,7 +6905,8 @@ function exerciseOrder(a, b) {
 /** 機能訓練の保存ボタンの文字。運動を記録したあとで、運動を選んでいないときは「特記事項を書き足す」(点検の指摘) */
 function exSaveLabel(records, d) {
   var hasPrep = (records || []).some(function (r) { return r.exerciseId === PREPARATION_EXERCISE_ID; });
-  var picked = ((d && d.slots) || []).some(Boolean);
+  var left = Math.max(0, EXERCISE_SLOT_COUNT - exerciseSlotsUsed(records));
+  var picked = ((d && d.slots) || []).slice(0, left).some(Boolean);
   return hasPrep && !picked ? '特記事項を書き足す' : '選択した運動を記録する';
 }
 
@@ -6632,23 +6946,30 @@ function renderExerciseScan(app, renderId) {
     var d = S.exDraft;
     var doneIds = {};
     records.forEach(function (r) { doneIds[r.exerciseId] = true; });
-    var selectable = activeExercises().filter(function (ex) {
-      return ex.id !== PREPARATION_EXERCISE_ID && (!doneIds[ex.id] || ex.id === OTHER_EXERCISE_ID);
-    });
-    var otherPicked = d.slots.indexOf(OTHER_EXERCISE_ID) >= 0;
+    // 同じ運動も何コマでも選べる(2026-11-22 現場要望)。そのかわり準備運動のほかは1日合計4コマまで。
+    // 記録済みのコマのあとに、残りのコマだけ選ぶ欄を出す(番号は続きから)
+    var doneSlots = exerciseSlotsUsed(records);
+    var left = Math.max(0, EXERCISE_SLOT_COUNT - doneSlots);
+    var selectable = activeExercises().filter(function (ex) { return ex.id !== PREPARATION_EXERCISE_ID; });
     while (d.slots.length < EXERCISE_SLOT_COUNT) d.slots.push('');
-    var slotHtml = emptyExerciseSlots().map(function (_, i) {
-      var selectedElsewhere = {};
-      d.slots.forEach(function (id, j) { if (j !== i && id) selectedElsewhere[id] = true; });
+    var otherPicked = d.slots.slice(0, left).indexOf(OTHER_EXERCISE_ID) >= 0;
+    var slotHtml = d.slots.slice(0, left).map(function (_, i) {
       var options = selectable.map(function (ex) {
-        return '<option value="' + esc(ex.id) + '"' + (d.slots[i] === ex.id ? ' selected' : '') +
-          (selectedElsewhere[ex.id] ? ' disabled' : '') + '>' + esc(ex.id === OTHER_EXERCISE_ID ? ex.name + '（内容を入力）' : ex.name) + '</option>';
+        return '<option value="' + esc(ex.id) + '"' + (d.slots[i] === ex.id ? ' selected' : '') + '>' +
+          esc(ex.id === OTHER_EXERCISE_ID ? ex.name + '（内容を入力）' : ex.name) + '</option>';
       }).join('');
-      return '<label class="exercise-slot"><span class="slot-number">' + (i + 2) + '</span>' +
-        '<span class="slot-main"><b>15分コマ ' + (i + 2) + '</b>' +
-        '<select class="select-plain" aria-label="運動種目' + (i + 1) + '" onchange="Actions.exSlot(' + i + ', this.value)">' +
+      var no = doneSlots + i + 2;
+      return '<label class="exercise-slot"><span class="slot-number">' + no + '</span>' +
+        '<span class="slot-main"><b>15分コマ ' + no + '</b>' +
+        '<select class="select-plain" aria-label="運動種目' + (doneSlots + i + 1) + '" onchange="Actions.exSlot(' + i + ', this.value)">' +
         '<option value="">未実施（連絡帳に表示しない）</option>' + options + '</select></span></label>';
     }).join('') +
+      (doneSlots
+        ? '<p class="section-note exercise-slot-note">' +
+          (left ? '本日は' + doneSlots + 'コマ記録済みです。あと' + left + 'コマ選べます(同じ運動も選べます)'
+            : '本日の' + EXERCISE_SLOT_COUNT + 'コマはすべて記録済みです。変えるときは下の「直す」から') +
+          '</p>'
+        : '') +
       (otherPicked
         ? '<label class="exercise-other"><span class="card-label">「その他」の運動の内容 <span class="required-tag">必須</span></span>' +
           '<input class="note-area" id="ex-other" maxlength="40" placeholder="例: 輪投げ" value="' + esc(d.otherText || '') + '" oninput="Actions.exOther(this.value)"></label>'
@@ -6708,33 +7029,239 @@ function renderExerciseScan(app, renderId) {
 
 // ---------------------------------------------------------------- 1d 脳トレ記録
 
+/** 直前の保存の取り消し。一緒に保存した行(ids)があれば順に取り消し、取り消せた行は last.ids から外す */
+function voidRecordIds(last) {
+  var ids = (last.ids && last.ids.length) ? last.ids.slice() : [last.id];
+  return ids.reduce(function (p, id) {
+    return p.then(function () {
+      return rpc('apiVoidRecord', last.kind, id).then(function (res) {
+        if (last.ids) last.ids = last.ids.filter(function (x) { return x !== id; });
+        return res;
+      });
+    });
+  }, Promise.resolve());
+}
+var COG_ROWS_MAX = 8;   // 1回に記録できる行(サーバーの COGNITIVE_SET_MAX_ と同じ)
+var COG_CODE_MAX = 20;  // レベル・番号の字数
+var COG_DETAIL_DAYS = 5; // 利用者の画面に出す脳トレの日数(1日1枚。12/1 原山さんの決め「直近5日分」)
+function cogBlankRow() {
+  return { activity: '', free: '', level: '', number: '', durationMinutes: '', metricOpen: false, metricValue: '', metricUnit: '点' };
+}
+function cogNewDraft() {
+  return { date: S.today, note: '', rows: [cogBlankRow()] };
+}
+/** 脳トレ1件の「レベル・番号・所要時間・成果」の短い説明(履歴・前回の欄) */
+function cogRecordMeta(r) {
+  var parts = [];
+  if (r.level) parts.push('レベル ' + esc(r.level));
+  if (r.number) parts.push('番号 ' + esc(r.number));
+  if (r.durationMinutes !== '' && r.durationMinutes != null) parts.push('所要 ' + esc(r.durationMinutes) + '分');
+  if (r.metricValue !== '' && r.metricValue != null) parts.push('成果 ' + esc(r.metricValue) + esc(r.metricUnit || ''));
+  return parts.join(' · ');
+}
+/**
+ * 一緒に保存した脳トレの行(同じ日・同じ時刻・同じ様子)を1回分にまとめる。様子はどの行にも同じ文で入っているので1回だけ出す。
+ * 2026-11-25 より前の記録(1件ずつ保存)も、時刻と様子が同じなら1回分になる。並びは渡した順のまま
+ */
+function groupCognitiveSets(records) {
+  var groups = [];
+  (records || []).forEach(function (r) {
+    var g = groups[groups.length - 1];
+    if (g && g.date === r.date && g.time === r.time && g.note === (r.note || '')) { g.items.push(r); return; }
+    groups.push({ date: r.date, time: r.time, note: r.note || '', items: [r] });
+  });
+  return groups;
+}
+/** 2回分以上の様子を「。」でつなぐ(文の終わりの「。」は重ねない。2026-11-25 点検の指摘) */
+function joinCogNotes(notes) {
+  notes = (notes || []).filter(Boolean);
+  if (notes.length <= 1) return (notes[0] || '').slice(0, 300);
+  var last = notes[notes.length - 1];
+  return (notes.map(function (n) { return n.replace(/。+$/, ''); }).join('。') + (/。$/.test(last) ? '。' : '')).slice(0, 300);
+}
+/** 文字の並べ替え(数字は数として。「2」が「10」より先)。全角の数字も半角とみなす */
+function cogNaturalCompare(a, b) {
+  a = halfWidth(a); b = halfWidth(b);
+  if (a === b) return 0;
+  if (a === '') return 1; // 空は後ろ
+  if (b === '') return -1;
+  return a.localeCompare(b, 'ja', { numeric: true });
+}
+/**
+ * 脳トレの記録を日ごとにまとめる(2026-12-01 現場要望「同じ日にやったものが別々に出るので、まとめて分かりやすく」)。
+ * 日の並びは渡した順(新しい順で渡せば新しい日から)。1日の中は内容(プログラム)ごとに、早くやった順(同じ時刻なら名前の順)。
+ * 同じ内容の行はレベル → 番号の順(数字は数として)。様子は同じ文を1回だけ。表示だけのまとめで、記録の値は変えない
+ */
+function cogDayGroups(records) {
+  var days = [], byDate = {};
+  (records || []).forEach(function (r, idx) {
+    var day = byDate[r.date];
+    if (!day) { day = byDate[r.date] = { date: r.date, acts: [], byName: {}, notes: [], late: null }; days.push(day); }
+    var name = String(r.activity || '');
+    var act = day.byName[name];
+    if (!act) { act = day.byName[name] = { name: name, rows: [] }; day.acts.push(act); }
+    act.rows.push({ r: r, idx: idx });
+    var note = String(r.note || '').trim();
+    if (note) day.notes.push({ text: note, t: timeKey(r.time || ''), idx: idx });
+    if (!day.late && lateEntryMark(r)) day.late = r;
+  });
+  days.forEach(function (day) {
+    // 内容の並び: その日に早くやった順(時刻が同じなら名前の順)。新しい順・古い順どちらで渡しても同じ並びになる
+    day.acts.forEach(function (act) {
+      act.first = act.rows.reduce(function (m, x) { var t = timeKey(x.r.time || ''); return m === null || t < m ? t : m; }, null);
+    });
+    day.acts.sort(function (x, y) { return x.first < y.first ? -1 : x.first > y.first ? 1 : cogNaturalCompare(x.name, y.name); });
+    day.acts.forEach(function (act) {
+      act.rows.sort(function (x, y) {
+        return cogNaturalCompare(x.r.level, y.r.level) || cogNaturalCompare(x.r.number, y.r.number) || x.idx - y.idx;
+      });
+      act.rows = act.rows.map(function (x) { return x.r; });
+    });
+    delete day.byName;
+    // 様子: 早い時刻の順に、同じ文は1回だけ
+    day.notes = day.notes.sort(function (x, y) { return x.t < y.t ? -1 : x.t > y.t ? 1 : x.idx - y.idx; })
+      .reduce(function (out, n) { if (out.indexOf(n.text) < 0) out.push(n.text); return out; }, []);
+  });
+  return days;
+}
+/**
+ * 1日分の脳トレを1枚に。内容ごとに、レベル・番号・所要時間(・成果)の表。
+ * どの行も同じレベルなら、レベルは内容の名前の横に1回だけ出す。値の入っていない列は出さない。
+ * options.label: 日付の代わりに出す見出し(省くと「11/27(金)」)
+ */
+function cogDayHtml(day, options) {
+  options = options || {};
+  var has = function (v) { return v !== '' && v != null; };
+  var acts = day.acts.map(function (act) {
+    var rows = act.rows;
+    var levels = rows.map(function (r) { return halfWidth(r.level).trim(); });
+    var oneLevel = levels[0] !== '' && levels.every(function (l) { return l === levels[0]; }) ? rows[0].level : '';
+    var cols = [];
+    if (!oneLevel && rows.some(function (r) { return has(r.level); })) cols.push(['レベル', function (r) { return esc(r.level); }]);
+    if (rows.some(function (r) { return has(r.number); })) cols.push(['番号', function (r) { return esc(r.number); }]);
+    if (rows.some(function (r) { return has(r.durationMinutes); })) cols.push(['所要時間', function (r) { return has(r.durationMinutes) ? esc(r.durationMinutes) + '分' : ''; }]);
+    if (rows.some(function (r) { return has(r.metricValue); })) cols.push(['成果', function (r) { return has(r.metricValue) ? esc(r.metricValue) + esc(r.metricUnit || '') : ''; }]);
+    var table = cols.length
+      ? '<table class="cog-day-table"><thead><tr>' + cols.map(function (c) { return '<th scope="col">' + c[0] + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        rows.map(function (r) { return '<tr>' + cols.map(function (c) { return '<td>' + c[1](r) + '</td>'; }).join('') + '</tr>'; }).join('') +
+        '</tbody></table>'
+      : '';
+    return '<div class="cog-day-act"><div class="cog-day-name"><span>' + esc(act.name) + '</span>' +
+      (oneLevel ? '<em>レベル ' + esc(oneLevel) + '</em>' : '') +
+      (rows.length > 1 ? '<small>' + rows.length + '件</small>' : '') + '</div>' + table + '</div>';
+  }).join('');
+  var late = day.late ? lateEntryMark(day.late).replace(/^ · /, '') : '';
+  return '<div class="cog-day">' +
+    '<div class="cog-day-date">' + (options.label != null ? esc(options.label) : esc(dayLabel(day.date))) + (late ? '<small>' + late + '</small>' : '') + '</div>' +
+    acts +
+    (day.notes.length ? '<div class="cog-set-note"><b>様子</b>' + esc(joinCogNotes(day.notes)) + '</div>' : '') +
+    '</div>';
+}
+function cogRowHtml(row, i, count, options) {
+  var opts = options.replace('value="' + esc(row.activity) + '"', 'value="' + esc(row.activity) + '" selected');
+  return '<div class="cog-row">' +
+    '<div class="cog-row-head"><b>' + (i + 1) + '</b>' +
+    (count > 1 ? '<button class="cog-row-remove" type="button" onclick="Actions.cogRemoveRow(' + i + ')" aria-label="' + (i + 1) + '行目を消す">この行を消す</button>' : '') + '</div>' +
+    '<div class="cog-row-grid">' +
+    // 確定・Enter で レベル → 番号 → 所要時間 → 次の行 と進む(2026-12-01 現場要望。Actions.cogKey・cogCompose)
+    '<label><span>レベル</span><input data-cog-row="' + i + '" data-cog-field="level" enterkeyhint="next" autocomplete="off" maxlength="' + COG_CODE_MAX + '" value="' + esc(row.level) + '" placeholder="例 3" oninput="Actions.cogRow(' + i + ',\'level\',this.value)"></label>' +
+    '<label><span>番号</span><input data-cog-row="' + i + '" data-cog-field="number" enterkeyhint="next" autocomplete="off" maxlength="' + COG_CODE_MAX + '" value="' + esc(row.number) + '" placeholder="例 12" oninput="Actions.cogRow(' + i + ',\'number\',this.value)"></label>' +
+    // 所要時間は文字の欄(日本語キーボードの全角の数字・確定でも入るように)。保存する値は今までどおり数字
+    '<label><span>所要時間</span><span class="input-with-unit"><input data-cog-row="' + i + '" data-cog-field="durationMinutes" inputmode="decimal" enterkeyhint="next" autocomplete="off" maxlength="6" value="' + esc(row.durationMinutes) + '" placeholder="例 12" oninput="Actions.cogDuration(' + i + ',this,event)"><b>分</b></span></label>' +
+    '</div>' +
+    '<label class="cog-row-content"><span>内容</span><select class="form-select" onchange="Actions.cogSelect(' + i + ',this.value)">' + opts + '</select></label>' +
+    (row.activity === '__free__' ? '<input class="note-area cog-free" maxlength="120" placeholder="プログラム名を入力" value="' + esc(row.free) + '" oninput="Actions.cogRow(' + i + ',\'free\',this.value)">' : '') +
+    (row.metricOpen
+      ? '<div class="cognitive-metric-grid cog-row-metric"><label><span>成果・達成度</span><input type="number" step="0.1" inputmode="decimal" value="' + esc(row.metricValue) + '" placeholder="例 18" oninput="Actions.cogRow(' + i + ',\'metricValue\',this.value)"></label>' +
+        '<label><span>単位</span><select class="form-select compact" onchange="Actions.cogRow(' + i + ',\'metricUnit\',this.value)">' + COG_METRIC_UNITS.map(function (unit) {
+          return '<option value="' + esc(unit) + '"' + (row.metricUnit === unit ? ' selected' : '') + '>' + esc(unit) + '</option>';
+        }).join('') + '</select></label></div>'
+      : '<button class="cog-metric-open" type="button" onclick="Actions.cogMetricOpen(' + i + ')">＋ 成果の数値も記録する</button>') +
+    '</div>';
+}
+
+/**
+ * 行を足して前の行から入っただけの行か(2026-12-01)。番号・所要時間・成果が空で、
+ * 内容・その他の記載・レベルが引き継いだときのまま。打って消した・選び直して戻した場合も、値が同じなら「入っただけ」
+ */
+function cogRowOnlyCopied(row) {
+  var c = row && row.copied;
+  if (!c) return false;
+  var blank = function (v) { return String(v == null ? '' : v).trim() === ''; };
+  var same = function (a, b) { return String(a == null ? '' : a).trim() === String(b == null ? '' : b).trim(); };
+  return blank(row.number) && blank(row.durationMinutes) && blank(row.metricValue) &&
+    same(row.activity, c.activity) && same(row.level, c.level) && (row.activity !== '__free__' || same(row.free, c.free));
+}
+function cogAddAreaHtml(count) {
+  return count < COG_ROWS_MAX
+    ? '<button class="btn-outline cog-add-row" type="button" onclick="Actions.cogAddRow()">＋ 行を足す</button>'
+    : '<p class="section-note">一度に入れられるのは' + COG_ROWS_MAX + '行までです</p>';
+}
+/** 行の入力欄(field = level・number・durationMinutes)。なければ null */
+function cogField(row, field) {
+  return document.querySelector('.cog-rows [data-cog-row="' + row + '"][data-cog-field="' + field + '"]');
+}
+/** 欄へ移る。入っている字は選んでおく(打てば置き換わる) */
+function cogFocusField(row, field) {
+  var el = cogField(row, field);
+  if (!el) return false;
+  el.focus();
+  if (el.select) el.select();
+  return true;
+}
+var COG_FIELD_ORDER = ['level', 'number', 'durationMinutes'];
+var COG_DURATION_DONE = /^[0-9]+\.[0-9]{2}$/; // 所要時間を入れ終えた形(「5.55」)
+/**
+ * 確定・Enter のあとに移る先。レベル → 番号 → 所要時間 → 次の行のレベル。
+ * 最後の行の所要時間のあとはキーボードを閉じる(次は「＋ 行を足す」か様子・保存)
+ */
+function cogFocusNext(el) {
+  var row = Number(el.getAttribute('data-cog-row'));
+  var k = COG_FIELD_ORDER.indexOf(el.getAttribute('data-cog-field'));
+  if (k < 0) return;
+  if (k + 1 < COG_FIELD_ORDER.length ? cogFocusField(row, COG_FIELD_ORDER[k + 1]) : cogFocusField(row + 1, COG_FIELD_ORDER[0])) return;
+  el.blur();
+}
+/** 行だけを描き直す(行を足す・消す)。画面全体を読み直さないので、押してすぐに次の欄へ移れる */
+function cogRedrawRows() {
+  var box = document.querySelector('.cog-rows');
+  var area = document.getElementById('cog-add-area');
+  if (!box || !area || !S.cogOptions) return false;
+  var d = S.cogDraft;
+  box.innerHTML = d.rows.map(function (row, i) { return cogRowHtml(row, i, d.rows.length, S.cogOptions); }).join('');
+  area.innerHTML = cogAddAreaHtml(d.rows.length);
+  return true;
+}
+
 function renderCognitive(app, renderId) {
   var user = currentUser();
   if (!user) return go('');
-  if (!S.cogDraft) S.cogDraft = {
-    activity: '', free: '', durationMinutes: '', metricValue: '', metricUnit: '点', note: '',
-  };
-  showLoading(app, hasTodayStatusCache());
+  if (!S.cogDraft || !S.cogDraft.rows) S.cogDraft = cogNewDraft();
+  showLoading(app, hasTodayStatusCache() && isRpcFresh('apiGetPreviousRecordSet', [user.id]));
 
-  getTodayStatus().then(function (today) {
+  // 前回の内容は読めなくても記録はできるようにする(欄に「読み込めませんでした」と出す)
+  var prevRequest = rpc('apiGetPreviousRecordSet', user.id).catch(function () { return { failed: true }; });
+  Promise.all([getTodayStatus(), prevRequest]).then(function (both) {
     if (!isCurrentRender(renderId)) return;
+    var today = both[0], prev = both[1] || {};
     var d = S.cogDraft;
     var menu = (S.cognitiveMenu || []).filter(function (m) { return m.active; });
-    var options = '<option value="">実施したプログラムを選択</option>' + menu.map(function (m) {
-      return '<option value="' + esc(m.name) + '"' + (d.activity === m.name ? ' selected' : '') + '>' + esc(m.name) + '</option>';
-    }).join('');
-    options += '<option value="__free__"' + (d.activity === '__free__' ? ' selected' : '') + '>その他（記載式）</option>';
+    var options = '<option value="">プログラムを選択</option>' + menu.map(function (m) {
+      return '<option value="' + esc(m.name) + '">' + esc(m.name) + '</option>';
+    }).join('') + '<option value="__free__">その他（記載式）</option>';
+    var prevSet = prev.cognitiveSet || (prev.cognitive ? [prev.cognitive] : []);
+    var prevHtml = prev.failed
+      ? '<div class="empty-note">前回の記録を読み込めませんでした</div>'
+      : prevSet.length
+        ? cogDayGroups(prevSet).map(function (day) { return cogDayHtml(day); }).join('') +
+          '<button class="btn-outline copy-previous" onclick="Actions.cogCopyPrevious()">↻ 前回と同じ内容を入れる</button>'
+        : '<div class="empty-note">前回の脳トレ記録はありません</div>';
     var todayRecords = (today.cognitiveRecords || []).filter(function (c) { return c.userId === user.id; });
     var recordsHtml = todayRecords.length
-      ? todayRecords.map(function (r) {
-          var metric = [];
-          if (r.durationMinutes !== '' && r.durationMinutes != null) metric.push('所要 ' + esc(r.durationMinutes) + '分');
-          if (r.metricValue !== '' && r.metricValue != null) metric.push('成果 ' + esc(r.metricValue) + esc(r.metricUnit || ''));
-          return '<div class="record-line"><b>' + esc(r.time) + '</b><span>' + esc(r.activity) + '</span>' +
-            (metric.length ? '<small>' + metric.join(' · ') + '</small>' : '') +
-            (r.note ? '<small>' + esc(r.note) + '</small>' : '') + '</div>';
-        }).join('')
+      ? cogDayGroups(todayRecords).map(function (day) { return cogDayHtml(day); }).join('')
       : '<div class="empty-note">本日の脳トレ記録はまだありません</div>';
+    S.cogOptions = options; // 行を足す・消すときに行だけ描き直すため
+    var rows = d.rows.map(function (row, i) { return cogRowHtml(row, i, d.rows.length, options); }).join('');
 
     app.innerHTML =
       '<div class="phone-wrap"><div class="phone">' +
@@ -6744,29 +7271,27 @@ function renderCognitive(app, renderId) {
       '<div class="h-right"><span class="pill-badge">' + esc(user.careLevel) + '</span></div>' +
       '</header>' +
       '<div class="phone-body" style="gap:14px;">' +
-      '<div class="screen-intro compact-intro"><span class="eyebrow">脳トレ</span><h1>実施内容を記録</h1>' +
-      '<p>実施した内容を選ぶか、自由に入力してください。</p></div>' +
+      '<div class="screen-intro compact-intro"><span class="eyebrow">脳トレ</span><h1>脳トレ記録</h1>' +
+      '<p>実施したプログラムを1行ずつ入れ、最後に様子を書いてください。</p></div>' +
       snackbarHtml() +
-      '<button class="btn-outline copy-previous" onclick="Actions.cogCopyPrevious()">↻ 前回の脳トレ内容をコピー</button>' +
-      '<div class="card"><label class="card-label" for="cog-program">実施プログラム</label>' +
-      '<select class="form-select" id="cog-program" onchange="Actions.cogSelect(this.value)">' + options + '</select>' +
-      (d.activity === '__free__' ? '<input class="note-area" id="cog-free" maxlength="120" placeholder="プログラム名を入力" value="' + esc(d.free) + '"' +
-        ' oninput="Actions.cogFree(this.value)" style="min-height:44px;margin-top:10px;">' : '') + '</div>' +
-      '<div class="card"><span class="card-label">数値記録（任意）</span>' +
-      '<div class="cognitive-metric-grid"><label><span>所要時間</span><span class="input-with-unit"><input type="number" min="0" max="600" step="0.1" inputmode="decimal" value="' + esc(d.durationMinutes) + '" oninput="Actions.cogDuration(this.value)" placeholder="例 12"><b>分</b></span></label>' +
-      '<label><span>成果・達成度</span><input type="number" step="0.1" inputmode="decimal" value="' + esc(d.metricValue) + '" oninput="Actions.cogMetricValue(this.value)" placeholder="例 18"></label>' +
-      '<label><span>単位</span><select class="form-select compact" onchange="Actions.cogMetricUnit(this.value)">' + COG_METRIC_UNITS.map(function (unit) {
-        return '<option value="' + esc(unit) + '"' + (d.metricUnit === unit ? ' selected' : '') + '>' + esc(unit) + '</option>';
-      }).join('') + '</select></label></div>' +
-      '<p class="section-note">所要時間や成果数値は蓄積され、利用者詳細で推移グラフになります。</p></div>' +
-      '<div class="card"><span class="card-label">結果・所見(任意)</span>' +
+      '<div class="card cog-prev"><span class="card-label">前回やった内容や様子</span>' + prevHtml + '</div>' +
+      recordDateHtml(d, 'Actions.cogDate', '日付') +
+      '<div class="card"><span class="card-label">実施プログラム</span>' +
+      '<div class="cog-rows" onkeydown="Actions.cogKey(event)">' + rows + '</div>' +
+      '<div id="cog-add-area">' + cogAddAreaHtml(d.rows.length) + '</div>' +
+      '<p class="section-note">所要時間や成果の数値は蓄積され、利用者詳細で推移グラフになります。</p></div>' +
+      '<div class="card"><span class="card-label">様子（任意）</span>' +
       templateChipsHtml('cognitive', 'cogUseTemplate') +
-      '<textarea class="note-area" maxlength="300" placeholder="例: 20問中18問正解。集中して取り組まれた。" oninput="Actions.cogNote(this.value)">' + esc(d.note) + '</textarea></div>' +
+      '<textarea class="note-area" maxlength="300" placeholder="例: 集中して取り組まれた。" oninput="Actions.cogNote(this.value)">' + esc(d.note) + '</textarea></div>' +
       '<div id="cog-error" class="section-note" style="color:var(--alert-text);min-height:18px;"></div>' +
-      '<button class="btn-primary" id="cog-save" style="flex:none;width:100%;" onclick="Actions.cogSave()">この内容で記録する</button>' +
+      '<button class="btn-primary" id="cog-save" style="flex:none;width:100%;" onclick="Actions.cogSave()">' + esc(recordSaveLabel(d.date, 'この内容で記録する')) + '</button>' +
       '<div><div class="section-head" style="margin-bottom:8px;"><span class="section-title">本日の脳トレ記録</span></div>' +
       '<div class="record-list">' + recordsHtml + '</div></div>' +
       '</div>' + tabBarHtml('') + '</div></div>';
+    // 「確定」(変換の終わり)は HTML の属性では受けられないので、ここで付ける(行の描き直しでも外れない)
+    var cogBox = app.querySelector('.cog-rows');
+    if (cogBox) cogBox.addEventListener('compositionend', function (e) { Actions.cogCompose(e); });
+    if (S.cogFocus) { cogFocusField(S.cogFocus.row, S.cogFocus.field); S.cogFocus = null; }
   }).catch(function () {
     if (!isCurrentRender(renderId)) return;
     app.innerHTML = renderErrorHtml('脳トレ記録を読み込めませんでした', 'cognitive');
@@ -6778,7 +7303,7 @@ function renderCognitive(app, renderId) {
 function renderAssessment(app, renderId) {
   var user = currentUser();
   if (!user) return go('');
-  if (!S.assessDraft) S.assessDraft = { type: '体力測定', item: '', freeItem: '', result: '', detail: '' };
+  if (!S.assessDraft) S.assessDraft = { type: '体力測定', item: '', freeItem: '', result: '', detail: '', date: S.today };
   if (S.assessDraft.type === '体力測定') return renderFitnessBatch(app, renderId);
   showLoading(app, isRpcFresh('apiGetUserDetail', [user.id]));
 
@@ -6794,7 +7319,7 @@ function renderAssessment(app, renderId) {
     var recentHtml = recent.length
       ? recent.map(function (r) {
           return '<div class="record-line assessment"><b>' + esc(r.item || r.type) + '</b><span>' + esc(r.result) + '</span>' +
-            '<small>' + dayLabel(r.date) + (r.detail ? ' · ' + esc(r.detail) : '') + '</small></div>';
+            '<small>' + dayLabel(r.date) + lateEntryMark(r) + (r.detail ? ' · ' + esc(r.detail) : '') + '</small></div>';
         }).join('')
       : '<div class="empty-note">この評価の記録はまだありません</div>';
 
@@ -6811,6 +7336,7 @@ function renderAssessment(app, renderId) {
       snackbarHtml() +
       '<div class="card"><span class="card-label">評価の種類</span>' +
       '<div class="segment-row">' + typeSegs + '</div></div>' +
+      recordDateHtml(d, 'Actions.assessDate', '測定日') +
       '<div class="card"><span class="card-label">点数</span>' +
       '<input class="note-area" id="assess-result" maxlength="120"' +
       ' placeholder="例: 24/30点" value="' + esc(d.result) + '"' +
@@ -6818,7 +7344,7 @@ function renderAssessment(app, renderId) {
       '<div class="card"><span class="card-label">詳細・所見(任意)</span>' +
       '<textarea class="note-area" maxlength="500" placeholder="例: 前回より0.8秒短縮。" oninput="Actions.assessDetail(this.value)">' + esc(d.detail) + '</textarea></div>' +
       '<div id="assess-error" class="section-note" style="color:var(--alert-text);min-height:18px;"></div>' +
-      '<button class="btn-primary" id="assess-save" style="flex:none;width:100%;" onclick="Actions.assessSave()">この内容で記録する</button>' +
+      '<button class="btn-primary" id="assess-save" style="flex:none;width:100%;" onclick="Actions.assessSave()">' + esc(recordSaveLabel(d.date, 'この内容で記録する')) + '</button>' +
       '<div><div class="section-head" style="margin-bottom:8px;"><span class="section-title">' + esc(d.type) + ' の記録(直近)</span></div>' +
       '<div class="record-list">' + recentHtml + '</div></div>' +
       '</div>' + tabBarHtml('') + '</div></div>';
@@ -6830,9 +7356,12 @@ function renderAssessment(app, renderId) {
 
 /** 体力測定: 1種目について利用者全員分を同じ画面で入力する。 */
 function renderFitnessBatch(app, renderId) {
-  if (!S.assessBatch) S.assessBatch = { item: FITNESS_ITEMS[0], entries: {}, message: '' };
-  showLoading(app, hasTodayStatusCache());
-  getTodayStatus().then(function (today) {
+  if (!S.assessBatch) S.assessBatch = { item: FITNESS_ITEMS[0], entries: {}, message: '', date: S.today };
+  if (!S.assessBatch.date) S.assessBatch.date = S.today;
+  var pastDay = S.assessBatch.date !== S.today;
+  // 今日以外の測定日を選んだときは、その日の記録を読んで「この日に記録済み」を出す(2026-11-22)
+  showLoading(app, pastDay ? isRpcFresh('apiGetAssessmentsOn', [S.assessBatch.date]) : hasTodayStatusCache());
+  (pastDay ? rpc('apiGetAssessmentsOn', S.assessBatch.date) : getTodayStatus()).then(function (today) {
     if (!isCurrentRender(renderId)) return;
     var d = S.assessBatch;
     var typeSegs = ['体力測定', 'HDS-R', 'MMSE'].map(function (t) {
@@ -6864,26 +7393,26 @@ function renderFitnessBatch(app, renderId) {
         '<div class="assessment-person">' + avatarHtml(u, 'avatar-xs') + '<span><b>' + esc(u.name) + '</b><small>' + esc(u.kana || u.careLevel) + '</small></span></div>' +
         valueHtml +
         '<label><span>所見（任意）</span><input maxlength="500" value="' + esc(entry.detail) + '" placeholder="前回より短縮" oninput="Actions.assessBatchInput(\'' + esc(u.id) + '\',\'detail\',this.value)"></label>' +
-        (prior ? '<div class="assessment-saved">本日記録済み: ' + esc(prior) + '</div>' : '') +
+        (prior ? '<div class="assessment-saved">' + (pastDay ? 'この日に記録済み: ' : '本日記録済み: ') + esc(prior) + '</div>' : '') +
         '</div>';
     }).join('');
     app.innerHTML =
       '<div class="phone-wrap assessment-wide-wrap"><div class="phone assessment-wide">' +
       '<header class="phone-header compact"><button class="back-btn gin-back gin-back--always" onclick="return navBack(\'menu\')" aria-label="前の画面に戻る">戻る</button>' +
       '<div><div class="h-sub">体力測定</div><div class="h-title">種目別 一括入力</div></div>' +
-      '<div class="h-right"><span class="pill-badge">' + esc(dayLabel(S.today)) + '</span></div></header>' +
+      '<div class="h-right"><span class="pill-badge">' + esc(dayLabel(d.date)) + '</span></div></header>' +
       '<div class="phone-body" style="gap:14px;">' +
       '<div class="screen-intro compact-intro"><span class="eyebrow">一括入力</span><h1>利用者全員をまとめて記録</h1>' +
-      '<p>種目を選び、実施した方の測定値だけ入力します。測定日は保存時に自動記録されます。</p></div>' +
+      '<p>測定日と種目を選び、実施した方の測定値だけ入力します。測定日は初め今日になっています。</p></div>' +
       snackbarHtml() +
       (d.message ? '<div class="toast-success" role="status"><span class="check-circle">✓</span><span>' + esc(d.message) + '</span></div>' : '') +
       '<div class="card"><span class="card-label">評価の種類</span><div class="segment-row">' + typeSegs + '</div></div>' +
+      recordDateHtml(d, 'Actions.assessBatchDate', '測定日') +
       '<div class="card assessment-item-select"><label class="card-label" for="fitness-item">測定種目</label>' +
-      '<select class="form-select" id="fitness-item" onchange="Actions.assessBatchItem(this.value)">' + itemOptions + '</select>' +
-      '<span class="auto-date">記録日: ' + esc(S.today) + '（自動）</span></div>' +
+      '<select class="form-select" id="fitness-item" onchange="Actions.assessBatchItem(this.value)">' + itemOptions + '</select></div>' +
       '<div class="assessment-grid"><div class="assessment-grid-head"><b>利用者</b><b>測定値</b><b>所見</b></div>' + rows + '</div>' +
       '<div id="assess-error" class="section-note" style="color:var(--alert-text);min-height:18px;"></div>' +
-      '<button class="btn-primary" id="assess-save" style="flex:none;width:100%;" onclick="Actions.assessBatchSave()">入力した測定結果を一括保存</button>' +
+      '<button class="btn-primary" id="assess-save" style="flex:none;width:100%;" onclick="Actions.assessBatchSave()">' + esc(recordSaveLabel(d.date, '入力した測定結果を一括保存')) + '</button>' +
       '</div>' + tabBarHtml('') + '</div></div>';
   }).catch(function () {
     if (!isCurrentRender(renderId)) return;
@@ -6961,6 +7490,100 @@ function normalizeUserSearch(value) {
   return text.replace(/\s/g, '').replace(/[ァ-ヶ]/g, function (c) {
     return String.fromCharCode(c.charCodeAt(0) - 0x60);
   }).toLowerCase();
+}
+
+// ---------------------------------------------------------------- 実績確認(2026-11-25 現場要望)
+
+/**
+ * 日付を選ぶと、その日に受付した方を午前の部・午後の部に分けて一覧で出す。読むだけ(職員みんな)。
+ * 取り消した受付・来所予定で受付のない方(お休み)は出さない(原山さんの決め 11/25)。行を押すとその方の詳細
+ */
+function renderResults(app, renderId) {
+  if (S.capabilities.indexOf('dayResults') < 0) return go('');
+  var date = S.resultsDate && S.resultsDate <= S.today ? S.resultsDate : S.today;
+  S.resultsDate = date;
+  var isToday = date === S.today;
+  function shell(body) {
+    return '<div class="phone-wrap"><div class="phone">' +
+      '<header class="phone-header compact">' +
+      '<button class="back-btn gin-back gin-back--always" onclick="return navBack(\'\')" aria-label="前の画面に戻る">戻る</button>' +
+      '<div><div class="h-sub">デイサービス銀松苑</div><div class="h-title">実績確認</div></div>' +
+      '</header>' +
+      '<div class="phone-body" style="gap:12px;">' +
+      '<div class="card results-date"><label class="card-label" for="results-date">見る日</label>' +
+      '<input class="select-plain results-date-input" id="results-date" type="date" value="' + esc(date) + '" max="' + esc(S.today) + '" onchange="Actions.resultsDate(this.value)">' +
+      '<div class="results-date-row">' +
+      '<button type="button" class="btn-outline results-day-btn" onclick="Actions.resultsShift(-1)">◀ 前の日</button>' +
+      '<span class="results-date-label">' + esc(dayLabel(date)) + (isToday ? '<small>今日</small>' : '') + '</span>' +
+      '<button type="button" class="btn-outline results-day-btn" onclick="Actions.resultsShift(1)"' + (isToday ? ' disabled' : '') + '>次の日 ▶</button>' +
+      '</div>' +
+      (isToday ? '' : '<button type="button" class="link-plain results-today" onclick="Actions.resultsDate(\'\')">今日にもどる</button>') + '</div>' +
+      body +
+      '</div>' + tabBarHtml('results') + '</div></div>';
+  }
+  app.innerHTML = shell(loadingHtml());
+  rpc('apiGetDayResults', date).then(function (res) {
+    if (!isCurrentRender(renderId)) return;
+    var usersById = {};
+    S.users.forEach(function (u) { usersById[u.id] = u; });
+    var groups = { '午前': [], '午後': [] };
+    (res.rows || []).forEach(function (r) {
+      var u = usersById[r.userId];
+      if (!u) return;
+      var part = visitDayPart(u, date, r.checkin) === '午後' ? '午後' : '午前';
+      groups[part].push({ r: r, u: u });
+    });
+    // 午前・午後それぞれ名前の順(ふりがなの五十音順。ふりがなのない方は氏名の文字の順。2026-12-13 現場要望)
+    ['午前', '午後'].forEach(function (k) {
+      var order = {};
+      sortUsersKana(groups[k].map(function (x) { return x.u; })).forEach(function (u, i) { order[u.id] = i; });
+      groups[k].sort(function (a, b) { return order[a.u.id] - order[b.u.id]; });
+    });
+    var total = groups['午前'].length + groups['午後'].length;
+    function badge(done, text) {
+      return '<span class="results-badge' + (done ? ' done' : '') + '">' + (done ? '✓ ' : '') + esc(text) + '</span>';
+    }
+    function row(x) {
+      var r = x.r, c = r.checkin || {};
+      var time = esc(c.time || '') + (c.checkoutTime ? '〜' + esc(c.checkoutTime) : '');
+      var nb = r.notebookDone ? '連絡帳 印刷済み' : r.notebookSaved ? '連絡帳 入力済み' : '連絡帳';
+      return '<button class="person-row tappable results-row" onclick="go(\'users/' + x.u.id + '\')">' +
+        avatarHtml(x.u, 'avatar-sm') +
+        '<span class="person-main"><span class="person-name">' + esc(x.u.name) + '</span>' +
+        '<span class="person-care">' + esc(x.u.careLevel) + (c.transport ? '・' + esc(c.transport) : '') + '</span>' +
+        '<span class="results-badges">' +
+        badge(r.vitalCount > 0, 'バイタル') +
+        badge(r.exerciseCount > 0, r.exerciseCount > 0 ? '運動 ' + r.exerciseCount + '種目' : '運動') +
+        (r.cognitiveCount > 0 ? badge(true, '脳トレ ' + r.cognitiveCount + '件') : '') +
+        (r.assessmentCount > 0 ? badge(true, '測定 ' + r.assessmentCount + '件') : '') +
+        badge(r.notebookDone || r.notebookSaved, nb) +
+        '</span></span>' +
+        '<span class="person-time">' + time + '</span>' +
+        '<span class="chev" aria-hidden="true">›</span></button>';
+    }
+    var body = '<div class="section-head"><span class="section-title">' + esc(dayLabel(date)) + ' のご利用者</span>' +
+      '<span class="section-note" role="status">' + total + '名(午前 ' + groups['午前'].length + '・午後 ' + groups['午後'].length + ')</span></div>';
+    if (!total) {
+      body += '<div class="empty-state"><strong>この日に受付した方はいません</strong><p>日付を変えてお試しください。</p></div>';
+    } else {
+      body += [['午前', '午前の部', 'am'], ['午後', '午後の部', 'pm']].map(function (p) {
+        var list = groups[p[0]];
+        if (!list.length) return '';
+        return '<div class="checkin-part checkin-part--' + p[2] + '">' +
+          '<div class="checkin-part-head"><span class="checkin-part-title">' + p[1] + '</span>' +
+          '<span class="checkin-part-count">' + list.length + '名</span></div>' +
+          list.map(row).join('') + '</div>';
+      }).join('');
+      body += '<p class="section-note">時刻は来苑〜帰苑。取り消した受付と、受付のない方(お休み)は出ていません。名前を押すと、その方の記録・経過を見られます。</p>';
+    }
+    app.innerHTML = shell(body);
+  }).catch(function (e) {
+    if (!isCurrentRender(renderId)) return;
+    app.innerHTML = shell('<div class="toast-error" role="alert"><span class="x-circle">✕</span><span>' +
+      '<span class="t-title" style="display:block;">実績を読み込めませんでした</span>' +
+      '<span class="t-sub">' + esc((e && e.message) || '電波状況をご確認のうえ、もう一度お試しください') + '</span></span></div>' +
+      '<button class="btn-primary" style="flex:none;width:100%;" onclick="render()">もう一度読み込む</button>');
+  });
 }
 
 function renderUserList(app, renderId) {
@@ -7138,15 +7761,9 @@ function renderUserDetail(app, userId, renderId) {
       '</div>';
 
     var cognitiveRecords = res.cognitiveRecords || [];
+    // 同じ日の記録は1枚にまとめ、直近5日分を出す(2026-12-01 現場要望。日数は原山さんの決め。以前は1件ずつ5件)。読む記録は今までどおり
     var cognitiveHtml = cognitiveRecords.length
-      ? cognitiveRecords.slice(0, 5).map(function (r) {
-          var metric = [];
-          if (r.durationMinutes !== '' && r.durationMinutes != null) metric.push('所要 ' + esc(r.durationMinutes) + '分');
-          if (r.metricValue !== '' && r.metricValue != null) metric.push('成果 ' + esc(r.metricValue) + esc(r.metricUnit || ''));
-          return '<div class="record-line"><b>' + dayLabel(r.date) + '</b><span>' + esc(r.activity) + '</span>' +
-            (metric.length ? '<small>' + metric.join(' · ') + '</small>' : '') +
-            (r.note ? '<small>' + esc(r.note) + '</small>' : '') + '</div>';
-        }).join('')
+      ? cogDayGroups(cognitiveRecords).slice(0, COG_DETAIL_DAYS).map(function (day) { return cogDayHtml(day); }).join('')
       : '<div class="empty-note">脳トレ記録はまだありません</div>';
     var cognitiveTrends = cognitiveTrendCards(cognitiveRecords);
 
@@ -7157,13 +7774,13 @@ function renderUserDetail(app, userId, renderId) {
     var assessmentHtml = fitness.length
       ? fitness.slice(0, 6).map(function (r) {
           return '<div class="record-line assessment"><b>' + esc(r.item || r.type) + '</b><span>' + esc(r.result) + '</span>' +
-            '<small>' + dayLabel(r.date) + (r.detail ? ' · ' + esc(r.detail) : '') + '</small></div>';
+            '<small>' + dayLabel(r.date) + lateEntryMark(r) + (r.detail ? ' · ' + esc(r.detail) : '') + '</small></div>';
         }).join('')
       : '<div class="empty-note">体力測定の記録はまだありません</div>';
     var scoreListHtml = scores.length
       ? scores.slice(0, 6).map(function (r) {
           return '<div class="record-line assessment"><b>' + esc(r.type) + '</b><span>' + esc(r.result) + '</span>' +
-            '<small>' + dayLabel(r.date) + (r.detail ? ' · ' + esc(r.detail) : '') + '</small></div>';
+            '<small>' + dayLabel(r.date) + lateEntryMark(r) + (r.detail ? ' · ' + esc(r.detail) : '') + '</small></div>';
         }).join('')
       : '<div class="empty-note">HDS-R・MMSEの記録はまだありません</div>';
     var scoreChart = scoreChartSvg(scores);
@@ -7254,6 +7871,7 @@ var ADMIN_MENU_ITEMS = [
   ['admin/staff',    '🔑', '職員管理',         '職員の追加・権限・PIN再設定'],
   ['admin/master',   '🪪', 'QRカード発行',     '利用者カードの印刷・種目/脳トレメニュー管理'],
   ['admin/monthly',  '📅', '月次レポート',     '月間の実施集計'],
+  ['admin/roster',   '📋', '曜日別 利用者名簿', '曜日・午前午後ごとの利用者一覧(印刷)'],
 ];
 
 /**
@@ -7262,7 +7880,7 @@ var ADMIN_MENU_ITEMS = [
  */
 function renderAdminMenu(app) {
   var icons = { admin: 'chart', 'admin/today': 'check', 'admin/handoffs': 'handoff', 'admin/notebook': 'notebook',
-    'admin/users': 'users', 'admin/staff': 'settings', 'admin/master': 'qr', 'admin/monthly': 'calendar' };
+    'admin/users': 'users', 'admin/staff': 'settings', 'admin/master': 'qr', 'admin/monthly': 'calendar', 'admin/roster': 'users' };
   var buttons = {};
   ADMIN_MENU_ITEMS.forEach(function (it) {
     buttons[it[0]] = (
@@ -7276,7 +7894,7 @@ function renderAdminMenu(app) {
   var rows = [
     ['今日の業務', 'まずは記録漏れと連絡事項を確認', ['admin/today', 'admin/handoffs', 'admin/notebook']],
     ['記録とレポート', '利用者ごとの変化を振り返る', ['admin', 'admin/monthly']],
-    ['登録・設定', '利用者・職員・メニューを管理', ['admin/users', 'admin/staff', 'admin/master']]
+    ['登録・設定', '利用者・職員・メニューを管理', ['admin/users', 'admin/roster', 'admin/staff', 'admin/master']]
   ].map(function (group) {
     return '<section class="menu-group"><div class="section-head"><h2>' + group[0] + '</h2></div><p>' + group[1] + '</p>' +
       '<div class="admin-menu-grid">' + group[2].map(function (route) { return buttons[route]; }).join('') + '</div></section>';
@@ -7305,6 +7923,7 @@ var NAV_ITEMS = [
   ['admin/handoffs', '申し送り'],
   ['admin/notebook', '連絡帳 作成・印刷'],
   ['admin/users', '利用者管理'],
+  ['admin/roster', '曜日別 利用者名簿'],
   ['admin/staff', '職員管理'],
   ['admin/master', '種目マスタ / QR発行'],
   ['admin/monthly', '月次レポート'],
@@ -7676,8 +8295,9 @@ function buildDays(res) {
 
 // ---------------------------------------------------------------- 管理: 利用者管理(管理者PIN必須)
 
-// 事業対象者は 11/11 追加(ワイズマンの一覧にいるため。壱番館と同じ)
-var CARE_LEVELS = ['事業対象者', '要支援1', '要支援2', '要介護1', '要介護2', '要介護3', '要介護4', '要介護5'];
+// 事業対象者は 11/11 追加(ワイズマンの一覧にいるため。壱番館と同じ)。申請中は 2026-11-22 現場要望で追加
+// (新規・区分変更とも「申請中」だけ。見込みや今の介護度は備考へ。Code.gs IMPORT_CARE_LEVELS と同じ並び)
+var CARE_LEVELS = ['事業対象者', '要支援1', '要支援2', '要介護1', '要介護2', '要介護3', '要介護4', '要介護5', '申請中'];
 
 /** 職員管理(管理者のみ): 職員の登録・権限設定・PIN再設定・削除 */
 function renderAdminStaff(app, renderId) {
@@ -8085,6 +8705,8 @@ function importAgeFromBirth(value, today) {
 /** 介護度を画面の選択肢にそろえる。読めないときは ''(登録後に1人ずつ選ぶ) */
 function importCareLevel(value) {
   var s = importNfkc(value).replace(/[\s()（）]/g, '');
+  // 「申請中(要介護1見込み)」のように書かれていても「申請中」にする(2026-11-22。見込みは importCandidates が備考に残す)
+  if (/申請中/.test(s)) return '申請中';
   if (/事業対象者/.test(s)) return '事業対象者';
   var x = /(要?介護|要?支援)([1-5])/.exec(s);
   if (!x) return '';
@@ -8215,12 +8837,108 @@ function importCandidates(rows, today, existingUsers) {
     if (known[key]) c.problems.push('登録済み');
     else if (seen[key]) c.problems.push('一覧の中で重複');
     if (c.age === '' || c.age > 130) c.problems.push(cols.birth == null && cols.age == null ? '年齢・生年月日の列がありません' : '年齢が読めません');
+    // 「申請中(要介護1見込み)」などは介護度を「申請中」にし、もとの書き方を備考に残して知らせる(2026-11-22 点検の指摘: 見込みが黙って消えないように)
+    var careText = importNfkc(careRaw).replace(/[\s　]+/g, ' ').trim();
+    if (c.careLevel === '申請中' && careText !== '申請中') {
+      c.extra.note = ('介護度(取り込み時): ' + careText).slice(0, 500);
+      c.extraCount = Object.keys(c.extra).filter(function (k) { return k !== 'birthDate'; }).length;
+      c.notes.push('介護度「' + careText + '」は「申請中」にし、見込みなどは備考へ');
+    }
     if (careRaw && !c.careLevel) c.notes.push('介護度「' + careRaw + '」は選択肢にないため空欄(登録後に選ぶ)');
     else if (/暫/.test(careRaw)) c.notes.push('介護度は暫定');
     seen[key] = true;
     list.push(c);
   });
   return { list: list, columns: cols };
+}
+
+// ---------------------------------------------------------------- 曜日別 利用者名簿(2026-12-13 現場要望)
+
+/**
+ * 曜日ごと・午前午後ごとの利用者名簿(現場で使っている「弐番館 利用日」の表と同じ形。A4縦で印刷)。
+ * 利用中の方(利用終了でない方)を、利用者管理の「利用曜日」と「曜日ごとの午前・午後」から並べる(記録は読まない)。
+ * 午前・午後が未登録の曜日は「区分なし」の段に出す(黙って落とさない)。各欄は五十音順(ふりがな)。
+ */
+var ROSTER_PARTS = [['午前', '午前'], ['午後', '午後'], ['', '区分なし']];
+
+/** その方の、その曜日の区分('午前' / '午後' / '')。曜日ごとの午前・午後の読み方は registeredDayPart と同じ */
+function rosterDayPart(user, day) {
+  var part = '';
+  String(user.weekdayUsage || '').split(/[,、，\/\s]+/).forEach(function (item) {
+    var pair = item.split(/[:：]/);
+    if (pair.length < 2 || String(pair[0]).replace(/曜日?/g, '').trim().charAt(0) !== day) return;
+    var v = String(pair[1]);
+    part = /午前/.test(v) ? '午前' : /午後/.test(v) ? '午後' : '';
+  });
+  return part;
+}
+
+/** 名簿の中身: days(並べる曜日)・cells[部][曜日] = 利用者の配列 */
+function rosterData(users) {
+  var cells = {};
+  ROSTER_PARTS.forEach(function (p) { cells[p[0]] = {}; });
+  var used = {};
+  sortUsersKana(users).forEach(function (u) {
+    var label = String(u.scheduleLabel || '');
+    WEEKDAYS.forEach(function (day) {
+      if (label.indexOf(day) < 0) return;
+      var part = rosterDayPart(u, day);
+      (cells[part][day] = cells[part][day] || []).push(u);
+      used[day] = true;
+    });
+  });
+  // 月〜金はいつも出す。土・日は利用する方がいるときだけ
+  var days = ['月', '火', '水', '木', '金', '土', '日'].filter(function (d) { return ['月', '火', '水', '木', '金'].indexOf(d) >= 0 || used[d]; });
+  return { days: days, cells: cells };
+}
+
+function renderAdminRoster(app) {
+  var users = activeUsers();
+  var r = rosterData(users);
+  var parts = ROSTER_PARTS.filter(function (p) {
+    if (p[0]) return true;
+    return r.days.some(function (d) { return (r.cells[''][d] || []).length; }); // 区分なしは該当者がいるときだけ
+  });
+  var count = function (part, day) { return (r.cells[part][day] || []).length; };
+  var body = parts.map(function (p) {
+    var rows = Math.max(1, Math.max.apply(null, r.days.map(function (d) { return count(p[0], d); })));
+    var html = '';
+    for (var i = 0; i < rows; i++) {
+      html += '<tr' + (i === 0 ? ' class="roster-part-start"' : '') + '>' +
+        (i === 0 ? '<th class="roster-part" rowspan="' + rows + '" scope="rowgroup">' + p[1] + '</th>' : '') +
+        '<td class="roster-no">' + (i + 1) + '</td>' +
+        r.days.map(function (d) {
+          var u = (r.cells[p[0]][d] || [])[i];
+          return '<td>' + (u ? esc(u.name) : '') + '</td>';
+        }).join('') + '</tr>';
+    }
+    return html;
+  }).join('');
+  var sum = function (fn) { return r.days.map(function (d) { return '<td class="roster-num">' + fn(d) + '</td>'; }).join(''); };
+  var total = function (fn) { return r.days.reduce(function (n, d) { return n + fn(d); }, 0); };
+  var all = function (d) { return parts.reduce(function (n, p) { return n + count(p[0], d); }, 0); };
+  var am = function (d) { return count('午前', d); };
+  var pm = function (d) { return count('午後', d); };
+  var foot =
+    '<tr class="roster-total"><th colspan="2" scope="row">合計</th>' + sum(all) + '<td class="roster-num roster-grand">' + total(all) + '</td></tr>' +
+    '<tr><th colspan="2" scope="row">AM</th>' + sum(am) + '<td class="roster-num roster-grand">' + total(am) + '</td></tr>' +
+    '<tr><th colspan="2" scope="row">PM</th>' + sum(pm) + '<td class="roster-num roster-grand">' + total(pm) + '</td></tr>' +
+    (parts.length > 2 ? '<tr><th colspan="2" scope="row">区分なし</th>' + sum(function (d) { return count('', d); }) + '<td class="roster-num roster-grand">' + total(function (d) { return count('', d); }) + '</td></tr>' : '');
+  var noDay = users.filter(function (u) { return !r.days.some(function (d) { return String(u.scheduleLabel || '').indexOf(d) >= 0; }); });
+  var t = new Date();
+  var content =
+    '<div class="admin-page-head no-print"><div><div class="breadcrumb">曜日別 利用者名簿</div>' +
+    '<div class="admin-h1">曜日・午前午後ごとの利用者</div></div>' +
+    '<div class="admin-actions"><button class="btn-csv" onclick="Actions.printRoster()">🖨 印刷(A4縦)</button></div></div>' +
+    '<p class="section-note no-print">利用者管理の「利用曜日」と「曜日ごとの午前・午後」から作ります(利用終了の方は出ません)。' +
+    '名前が違う段にあるときは、利用者管理でその方の曜日・午前午後を直してください。</p>' +
+    (noDay.length ? '<p class="section-note no-print">利用曜日が未登録の方(名簿に出ません): ' + noDay.map(function (u) { return esc(u.name); }).join('、') + '</p>' : '') +
+    '<section class="roster-sheet" aria-label="曜日別 利用者名簿">' +
+    '<header class="roster-head"><b>弐番館　利用日</b><span>' + (t.getMonth() + 1) + '月' + t.getDate() + '日 作成</span></header>' +
+    '<div class="roster-scroll"><table class="roster-table"><thead><tr><th colspan="2"></th>' +
+    r.days.map(function (d) { return '<th scope="col">' + d + '曜日</th>'; }).join('') + '<th scope="col" class="roster-grand">計</th></tr></thead>' +
+    '<tbody>' + body.replace(/<\/tr>/g, '<td class="roster-grand"></td></tr>') + '</tbody><tfoot>' + foot + '</tfoot></table></div></section>';
+  app.innerHTML = adminShell('admin/roster', content);
 }
 
 function renderAdminImport(app) {
@@ -8642,7 +9360,12 @@ function monthlyIndividualHtml(data) {
   var notes = [];
   (data.vitals || []).forEach(function (v) { if (v.flagged) notes.push(dayLabel(v.date) + ': ' + v.alerts.join(' / ')); });
   (data.exercises || []).forEach(function (r) { if (r.note) notes.push(dayLabel(r.date) + ': ' + r.note); });
-  (data.cognitiveRecords || []).forEach(function (r) { if (r.note) notes.push(dayLabel(r.date) + ': ' + r.note); });
+  // 脳トレの様子は一緒に保存した行に同じ文が入っているので、同じ日の同じ文は1回だけ(2026-11-25)
+  var cogNoteSeen = {};
+  (data.cognitiveRecords || []).forEach(function (r) {
+    var key = r.date + '\n' + r.note;
+    if (r.note && !cogNoteSeen[key]) { cogNoteSeen[key] = true; notes.push(dayLabel(r.date) + ': ' + r.note); }
+  });
   var latestGoal = (data.goals || [])[0];
   return '<section class="monthly-individual-sheet" aria-label="個人月次報告書">' +
     '<header><div><small>機能訓練デイサービス 弐番館</small><h1>個人月次報告書</h1></div><div><b>' + esc(monthLabel(data.month)) + '</b><strong>' + esc(data.user.name) + ' 様</strong></div></header>' +
@@ -8860,58 +9583,109 @@ function familyNotebookTopics(notes) {
   return { topics: topics, kept: kept };
 }
 
-function familyNotebookTextFrom(topics, kept) {
+/**
+ * 読み取れた内容から、ご家族向けの文を1文ずつ作る(2026-11-27 「弐番館より」60字に合わせて、短い言い方 short と種類 kind を持たせた)。
+ * kind: health=体調の気がかり(いちばん残す) / info=お知らせ / positive=よかったこと / care=「お大事に」 / kept=職員が書いた文
+ */
+function familyNotebookItemsFrom(topics, kept) {
   topics = Object.assign({}, topics); // 下で書き換えるので写しを使う
   var out = [];
   var care = false;
-  if (topics.unwell) { out.push('少し体調がすぐれないご様子でしたので、様子を見ながら無理のない範囲で過ごしていただきました。'); care = true; }
-  else if (topics.good) out.push('体調はお変わりなく過ごされました。');
-  if (topics.bpHigh) out.push('血圧が少し高めでしたので、時間をおいて測り直し、様子を見ながら過ごしていただきました。');
-  else if (topics.bpLow) out.push('血圧が少し低めでしたので、様子を見ながら過ごしていただきました。');
-  if (topics.fever) { out.push('体温が少し高めでしたので、様子を見ながら過ごしていただきました。'); care = true; }
+  function add(kind, text, short, rank) { out.push({ kind: kind, text: text, short: short || text, rank: rank || 0 }); }
+  if (topics.unwell) { add('health', '少し体調がすぐれないご様子でしたので、様子を見ながら無理のない範囲で過ごしていただきました。', '少し体調がすぐれず、無理なく過ごされました。', 3); care = true; }
+  else if (topics.good) add('info', '体調はお変わりなく過ごされました。');
+  if (topics.bpHigh) add('health', '血圧が少し高めでしたので、時間をおいて測り直し、様子を見ながら過ごしていただきました。', '血圧が少し高めで、測り直して様子を見ました。', 4);
+  else if (topics.bpLow) add('health', '血圧が少し低めでしたので、様子を見ながら過ごしていただきました。', '血圧が少し低めで、様子を見ました。', 4);
+  if (topics.fever) { add('health', '体温が少し高めでしたので、様子を見ながら過ごしていただきました。', '体温が少し高めで、様子を見ました。', 2); care = true; }
   var lightUsed = false;
   if (topics.pain && topics.pain.length) {
     var label = topics.pain.slice(0, 2).map(familyPainLabel).join('や');
-    if (topics.light) { out.push(label + 'があると伺いましたので、負荷を軽めにして、無理のない範囲で運動を行いました。'); lightUsed = true; }
-    else out.push(label + 'があると伺いました。');
+    if (topics.light) { add('health', label + 'があると伺いましたので、負荷を軽めにして、無理のない範囲で運動を行いました。', label + 'があり、負荷を軽めにしました。', 6); lightUsed = true; }
+    else add('health', label + 'があると伺いました。', null, 6);
     care = true;
   } else if (topics.painBetter) {
-    out.push(familyPainLabel(topics.painBetter) + 'は和らいできているとのことでした。');
+    add('info', familyPainLabel(topics.painBetter) + 'は和らいできているとのことでした。');
   } else if (topics.painNone) {
-    out.push(familyPainLabel(topics.painNone) + 'はないとのことでした。');
+    add('info', familyPainLabel(topics.painNone) + 'はないとのことでした。');
   }
-  if (topics.cold) { out.push('咳などのかぜのような様子が少し見られました。'); care = true; }
-  if (topics.swelling) out.push('むくみが少し見られました。');
-  if (topics.dizzy) { out.push('ふらつきが見られたため、職員がそばで見守りながら安全に運動を行いました。'); care = true; }
+  if (topics.cold) { add('health', '咳などのかぜのような様子が少し見られました。', 'かぜのような様子が見られました。', 5); care = true; }
+  if (topics.swelling) add('health', 'むくみが少し見られました。', null, 7);
+  if (topics.dizzy) { add('health', 'ふらつきが見られたため、職員がそばで見守りながら安全に運動を行いました。', 'ふらつきがあり、職員がそばで見守りました。', 1); care = true; }
   if (topics.tired) {
-    if (topics.light && !lightUsed) { out.push('少しお疲れのご様子でしたので、負荷を軽めにして、無理のない範囲で取り組まれました。'); lightUsed = true; }
-    else if (topics.rest) { out.push('少しお疲れのご様子でしたので、途中で休憩をとりながら取り組まれました。'); topics.rest = false; }
-    else out.push('少しお疲れのご様子でしたので、ペースを調整しながら取り組まれました。');
+    if (topics.light && !lightUsed) { add('health', '少しお疲れのご様子でしたので、負荷を軽めにして、無理のない範囲で取り組まれました。', '少しお疲れで、負荷を軽めにしました。', 8); lightUsed = true; }
+    else if (topics.rest) { add('health', '少しお疲れのご様子でしたので、途中で休憩をとりながら取り組まれました。', '少しお疲れで、休憩しながら取り組まれました。', 8); topics.rest = false; }
+    else add('health', '少しお疲れのご様子でしたので、ペースを調整しながら取り組まれました。', '少しお疲れで、ペースを調整しました。', 8);
   }
-  if (topics.sleepy) out.push('少し眠そうなご様子も見られました。');
-  if (topics.light && !lightUsed) out.push('体調に合わせて負荷を軽めにし、無理のない範囲で運動を行いました。');
-  if (topics.rest) out.push('途中で休憩をとりながら取り組まれました。');
-  if (topics.skip) out.push('体調に合わせて、一部の運動はお休みしました。');
-  if (topics.seitai) out.push(topics.seitai.inBreak ? '休憩の時間に、介護整体も受けていただきました。' : '運動のほかに、介護整体も受けていただきました。');
-  if (topics.eager) out.push('意欲的に取り組まれました。');
-  if (topics.smile) out.push('笑顔も見られ、楽しそうに過ごされました。');
-  if (topics.steady) out.push('安定した動きで取り組まれました。');
-  out = out.concat(kept);
-  if (care && !kept.some(function (t) { return /お大事に/.test(t); })) out.push(FAMILY_CARE_CLOSING);
-  return out.join('');
+  if (topics.sleepy) add('health', '少し眠そうなご様子も見られました。', '少し眠そうなご様子でした。', 8);
+  if (topics.light && !lightUsed) add('health', '体調に合わせて負荷を軽めにし、無理のない範囲で運動を行いました。', '体調に合わせて負荷を軽めにしました。', 9);
+  if (topics.rest) add('health', '途中で休憩をとりながら取り組まれました。', '休憩しながら取り組まれました。', 9);
+  if (topics.skip) add('health', '体調に合わせて、一部の運動はお休みしました。', '一部の運動はお休みしました。', 9);
+  if (topics.seitai) add('info', topics.seitai.inBreak ? '休憩の時間に、介護整体も受けていただきました。' : '運動のほかに、介護整体も受けていただきました。', '介護整体も受けていただきました。');
+  if (topics.eager) add('positive', '意欲的に取り組まれました。');
+  if (topics.smile) add('positive', '笑顔も見られ、楽しそうに過ごされました。', '笑顔も見られました。');
+  if (topics.steady) add('positive', '安定した動きで取り組まれました。');
+  (kept || []).forEach(function (t) { add(/お大事に/.test(t) ? 'care' : 'kept', t); });
+  if (care && !(kept || []).some(function (t) { return /お大事に/.test(t); })) add('care', FAMILY_CARE_CLOSING);
+  return out;
+}
+
+function familyNotebookTextFrom(topics, kept) {
+  return familyNotebookItemsFrom(topics, kept).map(function (it) { return it.text; }).join('');
+}
+
+/**
+ * 自動の文章を「弐番館より」の上限(max 字)に収める(2026-11-27 上限60字。原山さん・職員が案A「上限60字・写真と配置は今のまま」を選択)。
+ * 以前は上限の中の最後の「。」で切っていたため、体調の文(血圧・痛みなど)が後ろにあると消えていた。
+ * 収まらないときは、次の順に減らす(文の並びは変えない)。体調の文(health)はいちばん最後まで残す:
+ *  1) 締めの文 2) よかったこと・職員の文 3) 体調の文などを短い言い方に 4) お知らせ(体調お変わりなし・介護整体・脳トレ)
+ *  5) 書き出しを短い言い方に 6) 「お大事に」 7) それでも長ければ体調の文を大事さの順(rank)の低いものから。最後は上限の中の最後の「。」で切る
+ * items: [{ kind, text, short }]。kind: opening / health / info / positive / kept / care / closing
+ * dropped(配列)を渡すと、入りきらず省いた体調の文(health)を、もとの言い方で入れて返す(2026-11-27 原山さん「省いた時に知らせる」)
+ */
+var NOTEBOOK_SHORT_OPENING_MAX = 40; // 短い書き出しの長さの上限(これより長いときは運動の名前を出さない)
+
+function fitNotebookItems(items, max, dropped) {
+  var list = items.map(function (it) { return { kind: it.kind, text: it.text, short: it.short || it.text, tiny: it.tiny || it.short || it.text, use: 'text', on: true }; });
+  var total = function () { return list.reduce(function (n, it) { return n + (it.on ? it[it.use].length : 0); }, 0); };
+  var steps = [
+    function () { list.forEach(function (it) { if (it.kind === 'closing') it.on = false; }); },
+    function () { list.forEach(function (it) { if (it.kind === 'positive' || it.kind === 'kept') it.on = false; }); },
+    function () { list.forEach(function (it) { if (it.kind !== 'opening') it.use = 'short'; }); },
+    function () { list.forEach(function (it) { if (it.kind === 'info') it.on = false; }); },
+    function () { list.forEach(function (it) { if (it.kind === 'opening') it.use = 'short'; }); },
+    function () { list.forEach(function (it) { if (it.kind === 'care') it.on = false; }); },
+    // それでも入らないときは、体調の文を省く前に、書き出しから運動の名前を外す(名前は紙の「本日のプログラム」にある。
+    // 2026-12-13 上限を55字にしたため、長い種目名の日に体調の文が消えないように)
+    function () { list.forEach(function (it) { if (it.kind === 'opening') it.use = 'tiny'; }); },
+  ];
+  for (var i = 0; i < steps.length && total() > max; i++) steps[i]();
+  // 体調の文は、大事さの順(rank)の低いものから省く(同じ順なら後ろから)。残った文は今の並びのまま(2026-11-27 原山さん「大事さの順に残す」)
+  var healthOrder = [];
+  list.forEach(function (it, idx) { if (it.kind === 'health') healthOrder.push(idx); });
+  healthOrder.sort(function (x, y) { return ((items[y].rank || 0) - (items[x].rank || 0)) || (y - x); });
+  for (var k = 0; k < healthOrder.length && total() > max; k++) list[healthOrder[k]].on = false;
+  var text = list.filter(function (it) { return it.on; }).map(function (it) { return it[it.use]; }).join('');
+  if (text.length > max) {
+    var head = text.slice(0, max);
+    var cut = head.lastIndexOf('。');
+    text = cut >= 20 ? head.slice(0, cut + 1) : head;
+  }
+  if (dropped) list.forEach(function (it) { if (it.kind === 'health' && (!it.on || text.indexOf(it[it.use]) < 0)) dropped.push(it.text); });
+  return text;
 }
 
 /**
  * 連絡文の自動作成(2026-11-17 現場要望で作り直し)。
  * 「本日は◯種目の運動を…」の書き出しはやめ、行った種目の組み合わせで書き分ける。
  *  - 歩行練習・筋力トレーニング・バランス練習・トレーニングパチンコなど少し負荷の強い運動が中心 → しっかり運動したことが伝わる文
- *  - 自転車運動・ロープ運動・脳トレ・介護整体・マッサージ機が中心 → ご自身のペースでゆっくり運動していただいた文
+ *  - ペダル運動(旧 自転車運動)・ロープ運動・脳トレ・介護整体・マッサージ機が中心 → ご自身のペースでゆっくり運動していただいた文
  *  - 両方が同じ数 → 組み合わせて取り組んだ文。どちらでもない種目だけ → 落ち着いた書き方
  * 毎回同じ文にならないよう、書き出し・締めの言い回しを複数用意し、利用者と日付で選ぶ(同じ日の同じ方は同じ文)。
  * variant を変えると(「文章を自動作成し直す」)別の言い回しになる。
  */
 var NOTEBOOK_STRONG_EXERCISE = /歩行|筋力|筋トレ|バランス|パチンコ/;
-var NOTEBOOK_GENTLE_EXERCISE = /自転車|ロープ|脳トレ|整体|マッサージ/;
+// 2026-12-13 種目を現場のボードに合わせ「自転車運動」が「ペダル運動」に(過去の記録のため「自転車」も残す)
+var NOTEBOOK_GENTLE_EXERCISE = /自転車|ペダル|ロープ|脳トレ|整体|マッサージ/;
 var NOTEBOOK_OPENINGS_BY_STYLE = {
   strong: [
     '本日は{ex}など、少し負荷のある運動にしっかり取り組まれました。',
@@ -9052,6 +9826,8 @@ function notebookPhraseMarkExercises(text, names) {
 function notebookPhraseCandidates(baseText, finalText, data) {
   var seen = {};
   notebookSentences(baseText).forEach(function (x) { seen[x] = true; });
+  // 組み込みの定型文のボタンで入れた文は集めない(シートの定型文はサーバーが除く。2026-12-02 「本日よりご利用開始」などが文例の候補に入らないように)
+  ((typeof BUILTIN_TEMPLATES !== 'undefined' && BUILTIN_TEMPLATES.notebook) || []).forEach(function (t) { notebookSentences(t).forEach(function (x) { seen[x] = true; }); });
   var names = [];
   (typeof S !== 'undefined' && S.exercises ? S.exercises : []).forEach(function (e) {
     if (e.id === OTHER_EXERCISE_ID || e.id === PREPARATION_EXERCISE_ID) return;
@@ -9188,41 +9964,110 @@ function notebookPhrasePool(builtin, style, place, hasNames, eased) {
   return extra.length ? builtin.concat(extra) : builtin;
 }
 
-function defaultNotebookComment(data, variant) {
+/** dropped(配列)を渡すと、60字に入りきらず省いた体調の文を入れて返す(入力画面で知らせるため) */
+function defaultNotebookComment(data, variant, dropped) {
   var seed = notebookSeed(((data.user && data.user.id) || '') + '|' + (data.date || '')) + Math.abs(Number(variant) || 0);
   function pick(list, salt) { return list[(seed + (salt || 0) * 7) % list.length]; }
   var c = notebookCommentContext(data);
   var read = c.read, t = c.topics, ex = c.ex, style = c.style;
-  var parts = [];
+  var items = []; // { kind, text, short }。最後に上限(NOTEBOOK_COMMENT_MAX)に収める
   var names = style === 'strong' ? ex.strong : style === 'gentle' ? ex.gentle : ex.strong.concat(ex.gentle, ex.other);
   var exNames = notebookExNames(names);
+  var opening;
   if (style === 'rest') {
-    parts.push(pick(notebookPhrasePool(NOTEBOOK_OPENINGS_REST, 'rest', '書き出し', false, c.eased)));
+    opening = pick(notebookPhrasePool(NOTEBOOK_OPENINGS_REST, 'rest', '書き出し', false, c.eased));
   } else {
-    parts.push(pick(notebookPhrasePool(NOTEBOOK_OPENINGS_BY_STYLE[style], style, '書き出し', names.length > 0, c.eased))
+    opening = pick(notebookPhrasePool(NOTEBOOK_OPENINGS_BY_STYLE[style], style, '書き出し', names.length > 0, c.eased))
       .split('{ex}').join(exNames)
       .replace('{strong}', notebookExNames(ex.strong))
-      .replace('{gentle}', notebookExNames(ex.gentle)));
+      .replace('{gentle}', notebookExNames(ex.gentle));
   }
-  var familyWords = familyNotebookTextFrom(t, read.kept);
+  // 上限に収まらないときの短い書き出し(行った運動の名前は残す)。運動の名前が長い日(管理画面で40字まで登録できる)は名前を出さない
+  // (名前は紙の「本日のプログラム」にある。2026-11-27 点検の指摘「長い種目名が2つ並ぶ日は気がかりが消える」)
+  var shortOpening = style !== 'rest' && names.length ? '本日は' + exNames + 'などに取り組まれました。' : opening;
+  var tinyOpening = style !== 'rest' && names.length ? '本日も運動に取り組まれました。' : shortOpening;
+  if (shortOpening.length > NOTEBOOK_SHORT_OPENING_MAX) shortOpening = tinyOpening;
+  items.push({ kind: 'opening', text: opening, short: shortOpening, tiny: tinyOpening });
+  var family = familyNotebookItemsFrom(t, read.kept);
   // 「しっかり」系の書き出しのあとに「意欲的に取り組まれました。」を重ねない
-  if (parts[0].indexOf('意欲') >= 0 || style === 'strong' || style === 'mixed') familyWords = familyWords.replace('意欲的に取り組まれました。', '');
-  if (familyWords) parts.push(familyWords);
+  if (opening.indexOf('意欲') >= 0 || style === 'strong' || style === 'mixed') family = family.filter(function (it) { return it.text !== '意欲的に取り組まれました。'; });
+  items = items.concat(family);
   if (data.cognitiveRecords && data.cognitiveRecords.length) {
-    parts.push('脳トレは「' + data.cognitiveRecords.map(function (r) { return r.activity; }).join('、') + '」を実施しました。');
+    // 同じプログラムを何行か入れた日も名前は1回だけ(2026-11-25 点検の指摘)
+    var cogNames = [];
+    data.cognitiveRecords.forEach(function (r) { if (cogNames.indexOf(r.activity) < 0) cogNames.push(r.activity); });
+    items.push({ kind: 'info', text: '脳トレは「' + cogNames.join('、') + '」を実施しました。' });
   }
   var closings = notebookPhrasePool(NOTEBOOK_CLOSINGS_BY_STYLE[style] || NOTEBOOK_CLOSINGS_BY_STYLE.other, style, '締め', names.length > 0, c.eased);
-  var hasCare = familyWords.indexOf(FAMILY_CARE_CLOSING) >= 0;
-  if (data.exercises.length && !hasCare && parts.join('').length < NOTEBOOK_CLOSING_IF_SHORTER) parts.push(pick(closings, 1).split('{ex}').join(exNames));
-  return parts.join('');
+  var hasCare = family.some(function (it) { return it.text.indexOf(FAMILY_CARE_CLOSING) >= 0; });
+  var soFar = items.map(function (it) { return it.text; }).join('').length;
+  if (data.exercises.length && !hasCare && soFar < NOTEBOOK_CLOSING_IF_SHORTER) items.push({ kind: 'closing', text: pick(closings, 1).split('{ex}').join(exNames) });
+  // 上限(画面の NOTEBOOK_COMMENT_MAX)。上限を読めない場面(一部のテスト)では今までどおり全部つなぐ
+  var max = typeof NOTEBOOK_COMMENT_MAX === 'number' ? NOTEBOOK_COMMENT_MAX : Infinity;
+  return fitNotebookItems(items, max, dropped);
 }
 
 /**
  * 連絡帳1枚分(A5横)のHTML。管理者の編集画面・まとめて印刷の両方で使う。
  * opts.editable=true のときだけ本文とバイタル欄を直接編集でき、要素に id を付ける(画面内に1枚だけのとき)。
  */
-/** 連絡文の上限。A5横の「弐番館より」欄に最小の文字で収まる文字数(サーバーは600字まで受け付ける) */
-var NOTEBOOK_COMMENT_MAX = 450;
+/**
+ * 「弐番館より」の上限(2026-11-25 現場要望「長いと文字がとても小さくなる。小さくならない文字数を上限にして、それ以上書けないように」。
+ * 原山さん決定 100字)。自動の文章(約80〜100字)はそのまま入り、バイタル1回の日は14px・2〜3回の日は12.5px前後で収まる
+ * (いちばん小さい9pxにはならない)。サーバー(Code.gs NOTEBOOK_COMMENT_MAX_)も同じ字数で断る。
+ * それより前に保存した長い文章は黙って切らず、印刷はそのまま。直して保存するときだけ上限までに短くしてもらう。
+ * 2026-11-27 100 → 60字(現場「制限文字数は少なくなったが、文字が小さく空白がある」。原山さん・職員が案A「上限60字・写真と配置は今のまま」を選択)。
+ * 上の 14px などは Linux の文字で測った値で、Apple の端末の文字では 100字が 10〜12.5px にしかならなかった。60字なら約15.5〜17px。
+ * サーバー(Code.gs NOTEBOOK_COMMENT_MAX_)は100字のまま(古い画面のまま開いている端末からの保存を断らないため)。
+ * 自動の文章は defaultNotebookComment → fitNotebookItems で、体調の文を残して上限に収める。
+ * 2026-12-13 60 → 55字(現場「すべての端末で同じ見た目に。文字はお名前と同じくらいに。枠の大きさを変えずに入る最大の字数を上限に」)。
+ * 文字はお名前と同じ 18px に固定(Styles.html)。紙の欄(幅356px・1行19字)に、バイタル0回・2回・3回の日は3行、1回の日は4行入る。
+ * 3行の日に実際の文(句読点が行頭に来ない分の送りを含む)で測ると56字まで必ず入ったので、1字の余裕をみて55字。
+ * 改行を入れると、その行の残りは使えない(そのときだけ欄に入らず、小さい段階 dense-1〜 になることがある)
+ * 同日、紙面の行間を数値(1.2)に固定した(Styles.html)。書体による欄の高さの違いがなくなり、ヒラギノ・游ゴシック・メイリオ・Osaka の
+ * どれでも欄は4行分(103〜138px)になった。55字(3行)なら、どの書体・バイタルの回数でも1行分の余裕がある
+ */
+var NOTEBOOK_COMMENT_MAX = 55;
+
+/** 自動の文章などを上限に収める。超えるときは上限の中の最後の「。」で切る(文の途中で切らない) */
+function fitNotebookComment(text) {
+  text = String(text || '');
+  if (text.length <= NOTEBOOK_COMMENT_MAX) return text;
+  var head = text.slice(0, NOTEBOOK_COMMENT_MAX);
+  var cut = head.lastIndexOf('。');
+  return cut >= 20 ? head.slice(0, cut + 1) : head;
+}
+
+/**
+ * 自動の文章で、60字に入りきらず省いた体調の文の知らせ(入力画面だけ。紙には出さない。2026-11-27 原山さん「省いた時に知らせる」)。
+ * 省いた文がなければ空の枠(あとで差し替えられるよう id だけ置く)
+ */
+function notebookDroppedHtml(list) {
+  list = list || [];
+  if (!list.length) return '<div id="notebook-dropped" class="notebook-dropped no-print" hidden></div>';
+  return '<div id="notebook-dropped" class="notebook-dropped no-print" role="note">' +
+    '<b>⚠ 字数（' + NOTEBOOK_COMMENT_MAX + '字）に入りきらず、自動の文章から省いた体調のことがあります</b>' +
+    '<ul>' + list.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
+    '<span>ご家族に伝えたいときは、ほかの文を消して短くし、書き足してください。</span></div>';
+}
+
+/**
+ * 保存済みの文章から変えていないか(前後の空白は見ない)。上限を下げる前に保存した長い文章(60字にした 11/27 より前の61〜100字など)は、
+ * 文を変えずに写真だけ足す・替えるときは保存・印刷を止めない(2026-11-27 点検の指摘)
+ */
+function notebookCommentUnchanged() {
+  var entry = S.notebook.entry;
+  if (!entry || entry.comment == null) return false;
+  return String(S.notebook.comment || '').trim() === String(entry.comment || '').trim();
+}
+
+/** 「弐番館より」の残りの字数の表示(超えているときは何字多いか) */
+function notebookCountText(text) {
+  var n = String(text || '').length;
+  return n > NOTEBOOK_COMMENT_MAX
+    ? (n - NOTEBOOK_COMMENT_MAX) + '字多い'
+    : 'あと' + (NOTEBOOK_COMMENT_MAX - n) + '字';
+}
 
 /**
  * 「弐番館より」欄の文字の大きさの段階(印刷の CSS の dense-1〜5)。左ほど大きい。
@@ -9230,16 +10075,25 @@ var NOTEBOOK_COMMENT_MAX = 450;
  */
 var NOTEBOOK_DENSITY_LEVELS = ['', ' dense-1', ' dense-2', ' dense-3', ' dense-4', ' dense-5'];
 /**
+ * 2026-11-27〜12-12 は先頭に grow-6〜1(22〜17px)の大きい段階があり、欄の空きに合わせて文字の大きさが変わっていた。
+ * 2026-12-13 現場「すべての端末で同じに・お名前と同じくらいに」で、標準の '' を 18px(お名前と同じ)に固定し、大きい段階はやめた。
+ * dense-1〜5 は上限より長い以前の文章などで欄に入らないときだけ使う
+ */
+var NOTEBOOK_GROW_LEVELS = 0; // 2026-12-13 から大きい段階はなし(標準の '' がお名前と同じ 18px)
+/**
  * 各段階で欄に入る全角の文字数の目安(バイタルの回数 0〜5回 → 段階ごと)。ヘッドレスChrome(Linux)の印刷の見た目で
- * 測った値の約9割。印刷・PDFの直前には fitNotebookSheets で実際に測り直すので、これは画面の見本と、測れなかったときの予備
+ * 測った値の約9割。印刷・PDFの直前には fitNotebookSheets で実際に測り直すので、これは画面の見本と、測れなかったときの予備。
+ * 値は 2026-11-18 の段階(15.5px始まり)で測ったまま。2026-12-13 に標準を18px・行間固定にしたあとも、上限55字はどの回数でも
+ * バイタル0〜3回では先頭の段階の値以下なので、予備でも小さすぎる文字にはならない(4〜5回の日は予備だと小さめに出る。測り直してはいない)
  */
 var NOTEBOOK_COMMENT_CAPS = [
-  [130, 166, 216, 306, 365, 478],
-  [151, 189, 270, 337, 431, 552],
-  [151, 166, 243, 306, 398, 478],
-  [130, 166, 216, 306, 365, 478],
-  [108, 142, 189, 245, 332, 404],
-  [108, 119, 162, 214, 266, 367],
+  // 2026-11-18 「ご家族より」を左の列に戻し、左に綴じ代を取ったので測り直した(6種目・ダミー文)
+  [59, 67, 99, 139, 157, 209],
+  [79, 90, 125, 167, 220, 279],
+  [59, 67, 99, 139, 157, 209],
+  [59, 67, 75, 111, 157, 209],
+  [39, 45, 50, 83, 94, 139],
+  [19, 22, 50, 55, 63, 105],
 ];
 
 /** 連絡文の長さからA5横の文字サイズ段階を決める(欄からはみ出さない目安の文字数) */
@@ -9248,11 +10102,11 @@ function notebookDensity(comment, exerciseCount, vitalCount) {
   var caps = NOTEBOOK_COMMENT_CAPS[Math.min(Math.max(Number(vitalCount) || 0, 0), NOTEBOOK_COMMENT_CAPS.length - 1)];
   // 種目が多い日はプログラム欄が伸びるので、1行(2種目)ふえるごとに約1割を差し引く
   var rows = Math.ceil(Math.max(0, Math.min(Number(exerciseCount) || 0, 8) - 6) / 2);
-  var level = NOTEBOOK_DENSITY_LEVELS.length - 1;
+  var level = caps.length - 1;
   for (var i = 0; i < caps.length; i++) {
     if (n <= caps[i] * (1 - rows * 0.1)) { level = i; break; }
   }
-  return NOTEBOOK_DENSITY_LEVELS[level] + (exerciseCount > 8 ? ' compact-print' : '');
+  return NOTEBOOK_DENSITY_LEVELS[NOTEBOOK_GROW_LEVELS + level] + (exerciseCount > 8 ? ' compact-print' : '');
 }
 
 /**
@@ -9342,6 +10196,18 @@ function confirmNotebookOverflow(overflowSheets, batch) {
     'このまま印刷するときは「OK」を押してください。');
 }
 
+/**
+ * まとめて印刷の前に、自動の文章で体調のことを省いた方がいれば確かめる(2026-11-27 点検の指摘「見直さないままご家族に届く」)。
+ * 「キャンセル」なら false(印刷しない)
+ */
+function confirmNotebookDropped(names) {
+  if (!names || !names.length) return true;
+  var who = names.slice(0, 5).map(function (n) { return n + ' 様'; }).join('、') + (names.length > 5 ? 'ほか' + (names.length - 5) + '名' : '');
+  return window.confirm(who + 'の連絡帳は、自動の文章が' + NOTEBOOK_COMMENT_MAX + '字に入りきらず、体調のことを一部省いています。\n\n' +
+    '書き足すときは「キャンセル」を押し、その方の連絡帳を開いて書き足して保存してから印刷してください。' +
+    'このまま印刷するときは「OK」を押してください。');
+}
+
 /** その日のバイタルを測った時刻順に(再測定を含めて全部)。旧サーバーは最後の1件だけ返す */
 function notebookVitals(data) {
   var list = data.vitals && data.vitals.length ? data.vitals : (data.vital ? [data.vital] : []);
@@ -9354,13 +10220,37 @@ function notebookVitalLine(v) {
     (v.spo2 != null && v.spo2 !== '' ? ' · SpO2 ' + v.spo2 + '%' : '');
 }
 
+/**
+ * 連絡帳の「本日のプログラム」の行。同じ運動を2コマ以上した日は1行にまとめ、時間を足す(「歩行練習 30分」)。
+ * 2026-11-22 現場要望「同じ運動も選べるように」で原山さんが了承した形。並びは最初に行った順
+ */
+function notebookProgramRows(exercises) {
+  var rows = [], byName = {};
+  (exercises || []).forEach(function (r) {
+    var name = recordExerciseName(r);
+    var row = byName[name];
+    if (!row) { row = byName[name] = { name: name, minutes: 0, others: [] }; rows.push(row); }
+    var amount = String(r.amount || '').trim();
+    var m = /^(\d+)分$/.exec(amount);
+    if (m) row.minutes += Number(m[1]);
+    else if (amount && amount !== '実施' && row.others.indexOf(amount) < 0) row.others.push(amount);
+  });
+  return rows.map(function (row) {
+    // ワンタップ記録(実績のみ)は実施量を持たないため「実施」とだけ添える
+    var parts = (row.minutes ? [row.minutes + '分'] : []).concat(row.others);
+    return { name: row.name, amount: parts.join('・') || '実施' };
+  });
+}
+
 function notebookSheetHtml(data, comment, photo, opts) {
   opts = opts || {};
   var editable = !!opts.editable;
-  var programs = data.exercises.map(function (r, i) {
-    // ワンタップ記録(実績のみ)は実施量を持たないため「実施」とだけ添える
-    var amount = r.amount && r.amount !== '実施' ? r.amount : '実施';
-    return '<li><span>' + (i + 1) + '</span><b>' + esc(recordExerciseName(r)) + '</b><small>' + esc(amount) + '</small></li>';
+  var programRows = notebookProgramRows(data.exercises);
+  var programs = programRows.map(function (r, i) {
+    // 長い種目名は紙で少し小さくして1行に収める(Styles.html nb-long・nb-xlong。2026-12-13)
+    var len = String(r.name || '').length;
+    var cls = len >= 11 ? ' class="nb-xlong"' : len >= 9 ? ' class="nb-long"' : '';
+    return '<li><span>' + (i + 1) + '</span><b' + cls + '>' + esc(r.name) + '</b><small>' + esc(r.amount) + '</small></li>';
   }).join('');
   if (!programs) programs = '<li class="planned"><b>本日の訓練記録はまだありません</b></li>';
   var attendance = data.checkin
@@ -9397,7 +10287,7 @@ function notebookSheetHtml(data, comment, photo, opts) {
     ? '<div id="notebook-comment" class="notebook-comment" contenteditable="true" role="textbox" aria-label="施設からの連絡" oninput="Actions.notebookComment(this.innerText)">' + esc(comment) + '</div>'
     : '<div class="notebook-comment">' + esc(comment) + '</div>';
   return (
-    '<section class="communication-sheet' + notebookDensity(comment, data.exercises.length, notebookVitals(data).length) + '" data-user-name="' + esc(data.user.name) + '" aria-label="弐番館デイサービス連絡帳 ' + esc(data.user.name) + ' 様">' +
+    '<section class="communication-sheet' + notebookDensity(comment, programRows.length, notebookVitals(data).length) + '" data-user-name="' + esc(data.user.name) + '" aria-label="弐番館デイサービス連絡帳 ' + esc(data.user.name) + ' 様">' +
     '<header class="notebook-head"><div class="notebook-brand"><img src="' + LOGO + '" alt=""><div><small>機能訓練デイサービス</small><h1>弐番館 連絡帳</h1></div></div>' +
     '<div class="notebook-meta"><div><small>お名前</small><strong>' + esc(data.user.name) + ' 様</strong></div><div><small>ご利用日</small><strong>' + esc(notebookDateLabel(data.date)) + '</strong></div></div></header>' +
     '<p class="notebook-thanks">本日もご利用いただきありがとうございます。</p>' +
@@ -9405,11 +10295,10 @@ function notebookSheetHtml(data, comment, photo, opts) {
     '<section class="notebook-box program"><h2>本日のプログラム</h2><ol>' + programs + '</ol>' +
     '<div class="notebook-vitals"><b>' + attendance + '</b></div>' + vitalGrid + '</section>' +
     '<section class="notebook-box facility"><h2>デイサービスセンター弐番館より</h2>' + commentHtml + '</section>' +
-    // 「ご家族より」は写真の下(2026-11-17 文字を大きくした分、「弐番館より」欄を左の列の下までのばす。写真の枠は横長の写真に近い形になる)
-    '</div><div class="notebook-right">' +
-    '<section class="notebook-box photo"><h2>本日のご様子</h2><div class="notebook-photo-frame"' + (editable ? ' id="notebook-photo"' : '') + '>' + photoHtml + '</div></section>' +
+    // 「ご家族より」は「弐番館より」の下、写真は右の列いっぱい(2026-11-18 現場要望で 11/17 の案Bから戻した。
+    // 写真の下に置くと写真の枠が低くなり、縦に撮った写真の上下が切れていた)
     '<section class="notebook-box family"><h2>ご家族より</h2><div class="family-lines"><span></span><span></span><span></span></div></section>' +
-    '</div></div>' +
+    '</div><section class="notebook-box photo"><h2>本日のご様子</h2><div class="notebook-photo-frame"' + (editable ? ' id="notebook-photo"' : '') + '>' + photoHtml + '</div></section></div>' +
     '<footer class="notebook-footer">機能訓練デイサービス 弐番館' + (opts.staffName ? '　担当: ' + esc(opts.staffName) : '') + '</footer></section>'
   );
 }
@@ -9420,7 +10309,10 @@ function loadNotebookEntry(data) {
   S.notebook.data = data;
   S.notebook.entry = entry;
   if (!S.notebook.loaded) {
-    S.notebook.comment = (entry && entry.comment ? entry.comment : defaultNotebookComment(data, S.notebook.variant || 0)).slice(0, NOTEBOOK_COMMENT_MAX);
+    // 保存済みの文章は上限より長くても切らない(以前の450字までの文章。直して保存するときに短くしてもらう)
+    var dropped = [];
+    S.notebook.comment = entry && entry.comment ? String(entry.comment) : fitNotebookComment(defaultNotebookComment(data, S.notebook.variant || 0, dropped));
+    S.notebook.autoDropped = entry && entry.comment ? [] : dropped; // 自動の文章で省いた体調の文(保存済みの文章なら知らせない)
     S.notebook.baseComment = S.notebook.comment; // 職員が書き直した文を見分けるもと(文例の候補)
     S.notebook.photo = entry && entry.photo ? entry.photo : '';
     S.notebook.photoChanged = false;
@@ -9430,7 +10322,7 @@ function loadNotebookEntry(data) {
 }
 
 function resetNotebookState() {
-  S.notebook = { data: null, entry: null, photo: '', comment: '', baseComment: '', variant: 0, loaded: false, dirty: false, photoChanged: false };
+  S.notebook = { data: null, entry: null, photo: '', comment: '', baseComment: '', variant: 0, loaded: false, dirty: false, photoChanged: false, autoDropped: [] };
 }
 
 function notebookSavedLabel(entry) {
@@ -9466,7 +10358,8 @@ function renderCommunicationBook(app, renderId) {
       (S.notebook.photo ? '<button class="btn-csv" onclick="Actions.notebookRemovePhoto()">写真を外す</button>' : '') +
       '<button class="btn-csv" onclick="Actions.resetNotebookComment()">↻ 文章を自動作成し直す</button>' +
       templateChipsHtml('notebook', 'notebookUseTemplate') +
-      '<span id="notebook-photo-status" role="status">' + notebookSavedLabel(S.notebook.entry) + '。黄色の文章欄はクリックして編集できます。</span><span id="notebook-count" class="notebook-count' + (S.notebook.comment.length > 240 ? ' warn' : '') + '">' + S.notebook.comment.length + ' / ' + NOTEBOOK_COMMENT_MAX + '文字</span>' +
+      '<span id="notebook-photo-status" role="status">' + notebookSavedLabel(S.notebook.entry) + '。黄色の文章欄はクリックして編集できます。</span><span id="notebook-count" class="notebook-count' + (S.notebook.comment.length > NOTEBOOK_COMMENT_MAX ? ' warn' : '') + '" aria-live="polite">' + esc(notebookCountText(S.notebook.comment)) + '</span>' +
+      notebookDroppedHtml(S.notebook.autoDropped) +
       '<small class="notebook-phrase-note">' + esc(NOTEBOOK_PHRASE_NOTE) + '</small></div>' +
       notebookSheetHtml(data, S.notebook.comment, S.notebook.photo, { editable: true, staffName: S.staff });
     app.innerHTML = adminShell('admin/notebook', content);
@@ -9492,7 +10385,7 @@ function renderNotebookEntry(app, renderId) {
   rpc('apiGetCommunicationBook', user.id, S.today).then(function (data) {
     if (!isCurrentRender(renderId)) return;
     loadNotebookEntry(data);
-    var exNames = data.exercises.map(function (r) { return esc(recordExerciseName(r)); }).join('・');
+    var exNames = notebookProgramRows(data.exercises).map(function (r) { return esc(r.name); }).join('・');
     var vitalLines = notebookVitals(data).map(function (v) { return '<span class="vital-line">' + esc(notebookVitalLine(v)) + '</span>'; }).join('');
     var photoHtml = S.notebook.photo
       ? '<img src="' + esc(S.notebook.photo) + '" alt="本日のご様子">'
@@ -9520,11 +10413,13 @@ function renderNotebookEntry(app, renderId) {
       templateChipsHtml('notebook', 'notebookUseTemplate') +
       '<textarea class="note-area" id="notebook-comment-input" maxlength="' + NOTEBOOK_COMMENT_MAX + '" rows="6" oninput="Actions.notebookComment(this.value)">' + esc(S.notebook.comment) + '</textarea>' +
       '<div class="btn-row" style="justify-content:space-between;"><button class="link-plain" onclick="Actions.resetNotebookComment()">↻ 文章を自動作成し直す</button>' +
-      '<span id="notebook-count" class="notebook-count">' + S.notebook.comment.length + ' / ' + NOTEBOOK_COMMENT_MAX + '文字</span></div>' +
+      '<span id="notebook-count" class="notebook-count' + (S.notebook.comment.length > NOTEBOOK_COMMENT_MAX ? ' warn' : '') + '" aria-live="polite">' + esc(notebookCountText(S.notebook.comment)) + '</span></div>' +
+      notebookDroppedHtml(S.notebook.autoDropped) +
       '<small class="notebook-phrase-note">' + esc(NOTEBOOK_PHRASE_NOTE) + '</small></div>' +
       '<div class="section-note" id="notebook-saved">' + notebookSavedLabel(S.notebook.entry) + '</div>' +
       '<div id="notebook-error" class="section-note" style="color:var(--alert-text);min-height:18px;"></div>' +
       '<button class="btn-primary" id="notebook-save" style="flex:none;width:100%;" onclick="Actions.saveNotebook(true)">連絡帳を保存する</button>' +
+      '<button class="btn-outline" id="notebook-print-one" style="flex:none;width:100%;" onclick="Actions.printNotebookEntry()">' + uiIcon('notebook') + 'この方の連絡帳を保存して印刷</button>' +
       '<button class="btn-outline" style="flex:none;width:100%;" onclick="Actions.backToMenu()">‹ 記録メニューへ戻る</button>' +
       '</div>' + tabBarHtml('') + '</div></div>';
   }).catch(function (e) {
@@ -9564,6 +10459,22 @@ function defaultNotebookBatchPart(date) {
 
 var NOTEBOOK_PART_LABELS = { all: '全員', '午前': '午前の部', '午後': '午後の部' };
 
+/**
+ * 印刷の前の「A5 の紙を入れて」の知らせ(2026-11-27)。11/18 の試しで、5枚の印刷でも3枚で止まり、
+ * 止まったあと端末の用紙の一覧から A5 が消えていた(複合機の A5 が途中で切れた疑い)。紙はアプリでは足せないので、
+ * 押す前に要る枚数を大きく見せる
+ */
+/** パソコンでPDFを印刷するときの案内(2026-12-13 パソコンもPDFにした) */
+function notebookPcPrintNoteHtml() {
+  return '<p class="section-note">表示している方の分が1つのPDFになります(iPad・iPhone と同じ見た目)。できたら「PDFを開く」を押し、開いたPDFを印刷します。' +
+    '印刷画面で<b>用紙「A5」・横・片面</b>、倍率は<b>「実際のサイズ」(100%)</b>にしてください。「用紙に合わせる」だと大きさが変わります。</p>';
+}
+
+function notebookPaperNoteHtml(count) {
+  return '<div class="notebook-paper-note" role="note"><b>先に複合機の A5 の紙を確かめてください</b>' +
+    '<span>この印刷で <strong>A5 を ' + count + '枚</strong> 使います。足りないと途中で止まります。</span></div>';
+}
+
 /** 読み込んだ連絡帳を、選んだ部(全員/午前の部/午後の部)だけにして描く。部の切り替えでは読み込み直さない */
 function drawNotebookBatch(app) {
   var loaded = S.notebookBatchAll || { date: S.notebookBatchDate, books: [] };
@@ -9577,17 +10488,32 @@ function drawNotebookBatch(app) {
   allBooks.forEach(function (b) { var p = partOf(b); if (p) counts[p] += 1; else unknown += 1; });
   var part = NOTEBOOK_PART_LABELS[S.notebookBatchPart] ? S.notebookBatchPart : 'all';
   var books = part === 'all' ? allBooks : allBooks.filter(function (b) { return partOf(b) === part; });
+  // 個別の連絡帳の入力画面の「この方の連絡帳を印刷」から開いたときは、その方だけ(2026-12-13 現場「一括印刷のあと個別に印刷し直したい」)
+  var only = S.notebookBatchOnly ? allBooks.filter(function (b) { return b.user.id === S.notebookBatchOnly; }) : null;
+  // その日の来所者にいない方(受付がない日など)は、全員分に戻さず「印刷できる分がない」と知らせる(1名のつもりで全員を刷らないように)
+  var onlyMissing = '';
+  if (only && !only.length) {
+    var mu = S.users.filter(function (u) { return u.id === S.notebookBatchOnly; })[0];
+    onlyMissing = mu ? mu.name : 'この方';
+  }
+  if (only) books = only;
+  else only = null;
   S.notebookBatch = books; // 印刷・連絡帳完了は表示している部の方だけ
   var missing = books.filter(function (b) { return !b.entry || !b.entry.updatedAt; });
   var noPhoto = books.filter(function (b) { return !(b.entry && b.entry.hasPhoto); });
+  var droppedBy = {}; // 自動の文章で体調の文を省いた方(一覧で知らせる。紙には出さない)
   var sheets = books.map(function (b) {
-    var comment = (b.entry && b.entry.comment ? b.entry.comment : defaultNotebookComment(b, 0)).slice(0, NOTEBOOK_COMMENT_MAX);
+    // 保存済みの文章はそのまま印刷する(上限より前の長い文章も切らない)。自動の文章は上限に収める
+    var dropped = [];
+    var comment = b.entry && b.entry.comment ? String(b.entry.comment) : fitNotebookComment(defaultNotebookComment(b, 0, dropped));
+    if (dropped.length) droppedBy[b.user.id] = dropped;
     return notebookSheetHtml(b, comment, b.entry ? b.entry.photo : '', { staffName: b.entry && b.entry.updatedBy });
   }).join('');
   var listHtml = books.map(function (b) {
     var done = b.entry && b.entry.updatedAt;
     return '<li class="' + (done ? 'done' : 'missing') + '"><span>' + esc(b.user.name) + ' 様</span>' +
-      '<small>' + (done ? '入力済み' : '未入力(自動作成の文章で印刷)') + (b.entry && b.entry.hasPhoto ? ' · 写真あり' : ' · 写真なし') + '</small></li>';
+      '<small>' + (done ? '入力済み' : '未入力(自動作成の文章で印刷)') + (b.entry && b.entry.hasPhoto ? ' · 写真あり' : ' · 写真なし') +
+      (droppedBy[b.user.id] ? '<br><span class="notebook-dropped-mark">⚠ 字数に入りきらず省いた体調のこと: ' + esc(droppedBy[b.user.id].join('')) + '</span>' : '') + '</small></li>';
   }).join('');
   var partChips = '<div class="gin-chips notebook-part-chips" role="group" aria-label="印刷する方">' +
     ['午前', '午後', 'all'].map(function (k) {
@@ -9595,21 +10521,38 @@ function drawNotebookBatch(app) {
         ' onclick="Actions.setNotebookBatchPart(\'' + k + '\')">' + NOTEBOOK_PART_LABELS[k] + ' ' + counts[k] + '名</button>';
     }).join('') + '</div>' +
     (unknown && part !== 'all' ? '<p class="section-note">午前・午後が分からない方が' + unknown + '名います(受付の時刻がなく、区分も未登録)。「全員」で印刷してください。</p>' : '');
-  var who = part === 'all' ? '' : NOTEBOOK_PART_LABELS[part] + 'の';
+  var who = part === 'all' || only ? '' : NOTEBOOK_PART_LABELS[part] + 'の';
+  // 自動の文章で体調のことを省いた方(未入力の方)。一覧は高さが限られ見落としやすいので、印刷ボタンの上にまとめて出し、押したときにも確かめる
+  var droppedBooks = books.filter(function (b) { return droppedBy[b.user.id]; });
+  S.notebookBatchDropped = droppedBooks.map(function (b) { return b.user.name; });
+  var droppedNote = droppedBooks.length
+    ? '<div class="notebook-dropped" role="note"><b>⚠ 自動の文章で、体調のことを省いた方が ' + droppedBooks.length + '名います</b><ul>' +
+      droppedBooks.map(function (b) { return '<li>' + esc(b.user.name) + ' 様: ' + esc(droppedBy[b.user.id].join('')) + '</li>'; }).join('') + '</ul>' +
+      '<span>ご家族に伝えたいときは、その方の連絡帳の入力画面で書き足して保存してから印刷してください。</span></div>'
+    : '';
   var tools =
     '<div class="notebook-batch-tools no-print">' +
     '<label class="card-label" for="batch-date">印刷する日</label>' +
     '<input class="select-plain" id="batch-date" type="date" value="' + esc(date) + '" onchange="Actions.openNotebookBatch(this.value)">' +
-    '<span class="card-label">印刷する方</span>' + partChips +
+    '<span class="card-label">印刷する方</span>' +
+    (only
+      ? '<div class="notebook-batch-only"><b>' + esc(onlyMissing || only[0].user.name) + ' 様の分だけ</b>' +
+        (onlyMissing ? '<span>この日の来所者に入っていないため、印刷できる連絡帳がありません。来所の受付を確かめてください。</span>' : '') +
+        '<button type="button" class="btn-outline" onclick="Actions.notebookBatchShowAll()">来所者全員分を表示</button></div>'
+      : partChips) +
     '<div class="notebook-batch-summary"><b>' + who + books.length + '名分</b>' +
     (books.length ? '<span>未入力 ' + missing.length + '名 · 写真なし ' + noPhoto.length + '名</span>' : '') + '</div>' +
     (books.length ? '<ul class="notebook-batch-list">' + listHtml + '</ul>'
       : '<div class="empty-note">' + (allBooks.length ? 'この日の' + NOTEBOOK_PART_LABELS[part] + 'に来所した方はいません' : 'この日の来所記録がありません') + '</div>') +
-    (books.length ? (notebookUsesPdf()
-      ? '<button class="btn-primary" id="batch-print" onclick="Actions.printNotebookBatch()">🖨 ' + who + books.length + '名分をPDFにして印刷</button>' +
-        '<p class="section-note">PDFは' + NOTEBOOK_PDF_GROUP_SIZE + '名ずつに分かれます(1回の印刷を小さくして、途中で止まらないようにするため)。できたら上から順に「印刷する」→「プリント」を選びます。PDFには「片面・A5」の設定が入っています。プリント画面で「両面」がオフ、用紙が「A5」になっているかだけ確かめてください。</p>' +
-        '<p class="section-note">iPadで「AirPrintプリンタが見つかりません」と出るときは、同じメニューの「ファイルに保存」やメールで事務所のパソコンへ送るか、事務所のパソコンでこの画面(受付 →「本日の連絡帳をまとめて印刷」)を開いて印刷してください。</p>'
-      : '<button class="btn-primary" id="batch-print" onclick="Actions.printNotebookBatch()">🖨 ' + who + books.length + '名分をA5横で印刷</button>' +
+    (books.length ? droppedNote + (notebookUsesPdf()
+      ? notebookPaperNoteHtml(books.length) +
+        '<button class="btn-primary" id="batch-print" onclick="Actions.printNotebookBatch()">🖨 ' + who + books.length + '名分をPDFにして印刷</button>' +
+        (isAppleTouchDevice()
+          ? '<p class="section-note">全員分が1つのPDFになります。できたら「印刷する」を押し、出てきたメニューから「プリント」(または「カンタン入出力」)を選びます。PDFには「片面・A5」の設定が入っています。プリント画面で「両面」がオフ、用紙が「A5」になっているかだけ確かめてください。</p>' +
+            '<p class="section-note">iPadで「AirPrintプリンタが見つかりません」と出るときは、同じメニューの「ファイルに保存」やメールで事務所のパソコンへ送るか、事務所のパソコンでこの画面(受付 →「本日の連絡帳をまとめて印刷」)を開いて印刷してください。</p>'
+          : notebookPcPrintNoteHtml())
+      : notebookPaperNoteHtml(books.length) +
+        '<button class="btn-primary" id="batch-print" onclick="Actions.printNotebookBatch()">🖨 ' + who + books.length + '名分をA5横で印刷</button>' +
         '<button class="btn-outline" id="batch-pdf" onclick="Actions.printNotebookBatch(true)">📄 PDFにする(保存・送る)</button>' +
         '<p class="section-note">印刷画面で「用紙サイズ A5」「横」「片面(両面印刷をオフ)」になっているか確認してください。倍率は「100%」がおすすめです。このパソコンのプリンタの設定で「片面・A5」を既定にしておくと、毎回選ばずに済みます。</p>') : '') +
     '</div>';
@@ -9883,7 +10826,6 @@ var Actions = {
   },
   /** 対応開始: 利用者を選び、記録メニュー(ハブ)を開く */
   startSession: function (userId) {
-    S.menuHistoryOpen = ''; // 記録メニューに入るたびに既往歴は閉じた状態から
     S.currentUserId = userId;
     sessionStorage.setItem('currentUserId', userId);
     S.toast = null;
@@ -10210,8 +11152,7 @@ var Actions = {
         var ex = exerciseById(r.exerciseId);
         if (r.exerciseId === OTHER_EXERCISE_ID && r.load) otherText = r.load;
         return r.exerciseId && r.exerciseId !== PREPARATION_EXERCISE_ID && ex && ex.active !== false;
-      }).map(function (r) { return r.exerciseId; })
-        .filter(function (id, i, all) { return all.indexOf(id) === i; }).slice(0, EXERCISE_SLOT_COUNT);
+      }).map(function (r) { return r.exerciseId; }).slice(0, EXERCISE_SLOT_COUNT); // 同じ運動の2コマもそのまま写す(2026-11-22)
       while (ids.length < EXERCISE_SLOT_COUNT) ids.push('');
       var notes = (res.exercises || []).map(function (r) { return r.note; }).filter(String);
       S.exDraft = { slots: ids, otherText: otherText, note: notes.join('。').slice(0, 300), message: res.exerciseDate ? dayLabel(res.exerciseDate) + 'の内容をコピーしました' : '前回記録はありません' };
@@ -10220,11 +11161,12 @@ var Actions = {
   },
   exBatchSave: function () {
     var d = S.exDraft || { slots: [], note: '' };
-    var ids = [];
-    (d.slots || []).forEach(function (id) { if (id && ids.indexOf(id) < 0) ids.push(id); });
     var err = document.getElementById('ex-error');
     var hasPrep = false;
     var cached = S.exerciseCache[S.currentUserId];
+    // 同じ運動を2コマ選んだときも2コマとして送る(2026-11-22)。画面に出ている残りのコマの分だけ
+    var left = Math.max(0, EXERCISE_SLOT_COUNT - exerciseSlotsUsed((cached && cached.data) || []));
+    var ids = (d.slots || []).slice(0, left).filter(Boolean);
     ((cached && cached.data) || []).forEach(function (r) { if (r.exerciseId === PREPARATION_EXERCISE_ID) hasPrep = true; });
     // 運動を記録したあとは、特記事項だけを書き足せる(休憩時間に行った介護整体など。2026-11-17 現場要望)
     var noteOnly = !ids.length && hasPrep;
@@ -10349,17 +11291,29 @@ var Actions = {
     var last = S.lastSaved;
     if (!last || !last.id) return;
     S.lastSaved = null;
-    rpc('apiVoidRecord', last.kind, last.id).then(function () {
+    // 受付の取り消しは、その日の記録がないかサーバーが確かめる方で(2026-11-25。ほかの端末で記録が入っていたら取り消さない)
+    var userId = S.currentUserId;
+    var useCancel = last.kind === 'checkins' && userId && S.capabilities.indexOf('cancelCheckin') >= 0;
+    var request = useCancel ? rpc('apiCancelCheckin', userId).then(function (res) {
+      if (!res.cancelled && !res.notFound) {
+        S.cancelCheckin = { userId: userId, busy: false, blockers: res.blockers || [] };
+        render();
+        return Promise.reject({ handled: true });
+      }
+      return res;
+    }) : voidRecordIds(last);
+    request.then(function (res) {
       delete S.exerciseCache[S.currentUserId];
       S.todayStatusCache = null;
       if (last.kind === 'checkins') {
         // 受付の取り消しは受付画面へ戻す(来所予定の一覧に「受付する」が再表示される)
-        S.todayCheckins = S.todayCheckins.filter(function (c) { return c.id !== last.id; });
+        S.todayCheckins = res && res.todayCheckins ? res.todayCheckins : S.todayCheckins.filter(function (c) { return c.id !== last.id; });
         return go('');
       }
       render();
-    }).catch(function () {
-      S.lastSaved = last;
+    }).catch(function (e) {
+      if (e && e.handled) return; // 記録があって取り消さなかった(記録メニューの欄で知らせた)
+      S.lastSaved = last; // 一緒に保存した行の一部だけ取り消せたときは、残りの行だけをもう一度取り消す(last.ids を減らしてある)
       showSaveError('取り消しできませんでした。もう一度お試しください');
     });
   },
@@ -10437,57 +11391,186 @@ var Actions = {
   },
 
   // --- 脳トレ記録 ---
-  cogSelect: function (value) { S.cogDraft.activity = value; render(); },
-  cogFree: function (value) { S.cogDraft.free = value.slice(0, 120); },
-  cogDuration: function (value) { S.cogDraft.durationMinutes = value; },
-  cogMetricValue: function (value) { S.cogDraft.metricValue = value; },
-  cogMetricUnit: function (value) { S.cogDraft.metricUnit = value.slice(0, 12); },
+  cogSelect: function (i, value) { S.cogDraft.rows[i].activity = value; render(); },
+  cogDate: function (value) { setRecordDate(S.cogDraft, value); render(); },
+  /** 行の欄(level・number・durationMinutes・free・metricValue・metricUnit)。再描画しない(入力中の欄を保つ) */
+  cogRow: function (i, field, value) {
+    var row = S.cogDraft && S.cogDraft.rows[i];
+    if (!row) return;
+    var max = { level: COG_CODE_MAX, number: COG_CODE_MAX, free: 120, metricUnit: 12 }[field];
+    row[field] = max ? String(value || '').slice(0, max) : value;
+  },
+  cogMetricOpen: function (i) { S.cogDraft.rows[i].metricOpen = true; render(); },
+  /**
+   * 行を足す。前の行の内容(プログラム)とレベルを最初から入れておく(2026-12-01 現場要望。変えることもできる)。
+   * 番号・所要時間・成果は空。足した行の、まだ空いている最初の欄へ移る
+   */
+  cogAddRow: function () {
+    var rows = S.cogDraft.rows;
+    if (rows.length >= COG_ROWS_MAX) return;
+    var prev = rows[rows.length - 1] || {};
+    var row = cogBlankRow();
+    row.activity = prev.activity || '';
+    row.free = prev.activity === '__free__' ? (prev.free || '') : '';
+    row.level = prev.level || '';
+    row.metricUnit = prev.metricUnit || row.metricUnit;
+    // 何も入れずに保存したら、この行は使わない(前は空の行を使わなかったのと同じ)。
+    // 「引き継いだときのまま」を値で比べる(打って消しただけなら、まだ足しただけの行。2026-12-01 点検の指摘)
+    row.copied = { activity: row.activity, free: row.free, level: row.level };
+    rows.push(row);
+    var i = rows.length - 1;
+    var field = row.level ? 'number' : 'level';
+    if (cogRedrawRows()) cogFocusField(i, field);
+    else { S.cogFocus = { row: i, field: field }; render(); }
+  },
+  cogRemoveRow: function (i) {
+    if (S.cogDraft.rows.length <= 1) return;
+    S.cogDraft.rows.splice(i, 1);
+    if (!cogRedrawRows()) render();
+  },
+  /** 所要時間: 全角の数字も半角に、数字と「.」だけにする(保存する値は今までどおり) */
+  cogDuration: function (i, el, e) {
+    var clean = halfWidth(el.value).replace(/[。．]/g, '.').replace(/[^0-9.]/g, '');
+    var dot = clean.indexOf('.');
+    if (dot >= 0) clean = clean.slice(0, dot + 1) + clean.slice(dot + 1).replace(/\./g, '');
+    // 変換中(日本語キーボードの確定前)は欄の字をいじらない
+    if (clean !== el.value && !(e && e.isComposing)) el.value = clean;
+    Actions.cogRow(i, 'durationMinutes', clean);
+    if (e && !e.isComposing) Actions.cogDurationAutoNext(i, el, clean);
+  },
+  /**
+   * 所要時間を入れ終えたら次の行へ(2026-12-01 点検の指摘: iPhone の数字のキーボードには「確定」「次へ」がない)。
+   * 「5.55」のように小数点の下を2桁まで入れたら入れ終えたとみなす(現場の書き方。バイタルの「入れ終えたら次へ」と同じ考え)。
+   * 消している途中(文字が減った)や、欄の途中を直しているときは動かさない。整数だけ(「12」)では動かない
+   */
+  cogDurationAutoNext: function (i, el, value) {
+    var prevLen = Number(el.getAttribute('data-prev-len') || 0); // 欄ごとに覚える(行を足す・消すと欄は作り直される)
+    el.setAttribute('data-prev-len', String(value.length));
+    if (value.length <= prevLen || !COG_DURATION_DONE.test(value)) return;
+    if (document.activeElement !== el) return;
+    if (typeof el.selectionStart === 'number' && el.selectionStart !== null && el.selectionStart < String(el.value).length) return;
+    cogFocusNext(el);
+  },
+  /** Enter(キーボードの「次へ」「改行」)で次の欄へ。変換の確定の Enter は cogCompose が受け持つ */
+  cogKey: function (e) {
+    var el = e.target;
+    if (!el || !el.getAttribute || !el.getAttribute('data-cog-field')) return;
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    cogFocusNext(el);
+  },
+  /** 日本語キーボードの「確定」(変換の終わり)で次の欄へ。確定した字を先に覚えてから移る */
+  cogCompose: function (e) {
+    var el = e.target;
+    if (!el || !el.getAttribute || !el.getAttribute('data-cog-field')) return;
+    if (document.activeElement !== el) return; // 欄の外を押して変換が終わったときは動かさない
+    var i = Number(el.getAttribute('data-cog-row'));
+    var field = el.getAttribute('data-cog-field');
+    if (field === 'durationMinutes') Actions.cogDuration(i, el);
+    else Actions.cogRow(i, field, el.value);
+    if (String(el.value).trim() === '') return; // 何も入っていなければ移らない
+    cogFocusNext(el);
+  },
   cogNote: function (value) { S.cogDraft.note = value.slice(0, 300); },
   cogUseTemplate: function (text) {
     S.cogDraft.note = ((S.cogDraft.note || '').trim() ? S.cogDraft.note.trim() + '。' : '') + text;
     S.cogDraft.note = S.cogDraft.note.slice(0, 300);
     render();
   },
+  /** 前回の日の脳トレ(全部の行と様子)を入力欄に写す。日付はそのまま */
   cogCopyPrevious: function () {
     rpc('apiGetPreviousRecordSet', S.currentUserId).then(function (res) {
-      var p = res.cognitive;
-      if (!p) return showSaveError('前回の脳トレ記録はありません');
-      var menuMatch = (S.cognitiveMenu || []).some(function (m) { return m.name === p.activity; });
+      var set = res.cognitiveSet || (res.cognitive ? [res.cognitive] : []);
+      if (!set.length) return showSaveError('前回の脳トレ記録はありません');
+      var menuNames = (S.cognitiveMenu || []).map(function (m) { return m.name; });
+      var str = function (v) { return v == null ? '' : String(v); };
+      var groups = groupCognitiveSets(set);
       S.cogDraft = {
-        activity: menuMatch ? p.activity : '__free__', free: menuMatch ? '' : p.activity,
-        durationMinutes: p.durationMinutes == null ? '' : String(p.durationMinutes),
-        metricValue: p.metricValue == null ? '' : String(p.metricValue), metricUnit: p.metricUnit || '点', note: p.note || '',
+        date: (S.cogDraft && S.cogDraft.date) || S.today,
+        dateError: '',
+        note: joinCogNotes(groups.map(function (g) { return g.note; })),
+        // 画面の「前回やった内容」と同じ並び(内容ごと、レベル・番号の順)で入れる
+        rows: cogDayGroups(set).reduce(function (all, day) {
+          return day.acts.reduce(function (acc, act) { return acc.concat(act.rows); }, all);
+        }, []).slice(0, COG_ROWS_MAX).map(function (p) {
+          var menuMatch = menuNames.indexOf(p.activity) >= 0;
+          return {
+            activity: menuMatch ? p.activity : '__free__', free: menuMatch ? '' : p.activity,
+            level: str(p.level).slice(0, COG_CODE_MAX), number: str(p.number).slice(0, COG_CODE_MAX),
+            durationMinutes: str(p.durationMinutes),
+            metricOpen: p.metricValue != null && p.metricValue !== '',
+            metricValue: str(p.metricValue), metricUnit: p.metricUnit || '点',
+          };
+        }),
       };
       render();
     }).catch(function (e) { showSaveError((e && e.message) || '前回記録を取得できませんでした'); });
   },
   cogSave: function () {
     var d = S.cogDraft;
-    var activity = (d.activity === '__free__' ? d.free : d.activity || '').trim();
     var err = document.getElementById('cog-error');
-    if (!activity) { if (err) err.textContent = '実施内容を選ぶか入力してください'; return; }
+    var fail = function (msg) { if (err) err.textContent = msg; };
+    var filled = function (v) { return String(v == null ? '' : v).trim() !== ''; };
+    var items = [], problem = '';
+    d.rows.forEach(function (row, i) {
+      var activity = (row.activity === '__free__' ? row.free : row.activity || '').trim();
+      var touched = activity || filled(row.level) || filled(row.number) || filled(row.durationMinutes) || filled(row.metricValue);
+      if (!touched) return; // 何も入れていない行は使わない
+      // 行を足して前の行の内容・レベルが入っただけで、番号・所要時間などを何も入れていない行も使わない(2026-12-01)
+      if (cogRowOnlyCopied(row)) return;
+      if (!activity && !problem) problem = (d.rows.length > 1 ? (i + 1) + '行目の' : '') + '内容を選ぶか入力してください';
+      items.push({
+        // 日本語キーボードの全角の数字(「３」)は半角にそろえる(2026-12-01。確定で入れることが増えるため)
+        activity: activity, level: halfWidth(row.level).trim(), number: halfWidth(row.number).trim(),
+        durationMinutes: row.durationMinutes, metricValue: row.metricOpen ? row.metricValue : '', metricUnit: row.metricUnit,
+      });
+    });
+    if (problem) return fail(problem);
+    if (!items.length) return fail('実施したプログラムを選ぶか入力してください');
+    var date = recordDateValue(d.date);
+    if (!date) return fail('日付は1年前から今日までで選んでください');
+    var note = (d.note || '').trim();
     var btn = document.getElementById('cog-save');
     if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
-    rpc('apiSaveCognitive', {
-      userId: S.currentUserId, date: S.today, activity: activity, note: (d.note || '').trim(),
-      durationMinutes: d.durationMinutes, metricValue: d.metricValue, metricUnit: d.metricUnit,
-    })
-      .then(function (rec) {
-        S.lastSaved = { kind: 'cognitive', id: rec.id, label: '脳トレ(' + activity + ')を記録しました' };
-        S.cogDraft = null;
-        S.todayStatusCache = null;
-        clearRpcCache();
-        render();
-      })
-      .catch(function (e) {
-        if (err) err.textContent = (e && e.message) || '保存できませんでした';
-        if (btn) { btn.disabled = false; btn.textContent = 'この内容で記録する'; }
-      });
+    var request;
+    if (S.capabilities.indexOf('cognitiveSet') >= 0) {
+      request = rpc('apiSaveCognitiveSet', { userId: S.currentUserId, date: date, note: note, items: items })
+        .then(function (res) { return res.records; });
+    } else {
+      // 前の版のサーバー: 1件ずつ保存する(レベル・番号は残らない)
+      var saved = [];
+      request = items.reduce(function (p, it) {
+        return p.then(function () {
+          return rpc('apiSaveCognitive', { userId: S.currentUserId, date: date, activity: it.activity, note: note,
+            durationMinutes: it.durationMinutes, metricValue: it.metricValue, metricUnit: it.metricUnit })
+            .then(function (rec) { saved.push(rec); });
+        });
+      }, Promise.resolve()).then(function () { return saved; });
+    }
+    request.then(function (recs) {
+      var first = recs[0];
+      var names = items.map(function (it) { return it.activity; });
+      S.lastSaved = { kind: 'cognitive', id: first.id, ids: recs.map(function (r) { return r.id; }),
+        label: (first.date !== S.today ? monthDayLabel(first.date) + 'の' : '') + '脳トレ(' + (names.length > 2 ? names.slice(0, 2).join('・') + ' ほか' + (names.length - 2) + '件' : names.join('・')) + ')を記録しました' };
+      S.cogDraft = null;
+      S.todayStatusCache = null;
+      clearRpcCache();
+      render();
+    }).catch(function (e) {
+      fail((e && e.message) || '保存できませんでした');
+      if (btn) { btn.disabled = false; btn.textContent = recordSaveLabel(date, 'この内容で記録する'); }
+    });
   },
 
   // --- 体力測定・評価記録 ---
+  assessDate: function (value) { setRecordDate(S.assessDraft, value); render(); },
+  assessBatchDate: function (value) {
+    setRecordDate(S.assessBatch, value);
+    S.assessBatch.message = '';
+    render();
+  },
   assessType: function (type) {
-    if (!S.assessDraft) S.assessDraft = { type: type, item: '', freeItem: '', result: '', detail: '' };
+    if (!S.assessDraft) S.assessDraft = { type: type, item: '', freeItem: '', result: '', detail: '', date: S.today };
     S.assessDraft.type = type;
     render();
   },
@@ -10519,18 +11602,21 @@ var Actions = {
     });
     var err = document.getElementById('assess-error');
     if (!entries.length) { if (err) err.textContent = '実施した利用者の測定値を1件以上入力してください'; return; }
+    var date = recordDateValue(d.date);
+    if (!date) { if (err) err.textContent = '測定日は1年前から今日までで選んでください'; return; }
     var btn = document.getElementById('assess-save');
     if (btn) { btn.disabled = true; btn.textContent = '一括保存中…'; }
-    rpc('apiSaveAssessmentBatch', { item: d.item, entries: entries }).then(function (res) {
+    rpc('apiSaveAssessmentBatch', { item: d.item, entries: entries, date: date }).then(function (res) {
       var people = {};
       (res.records || []).forEach(function (r) { people[r.userId] = true; });
-      S.assessBatch = { item: d.item, entries: {}, message: Object.keys(people).length + '名分を保存しました（' + res.date + '）' };
+      // 保存したら測定日は今日に戻す(HDS-R・MMSE・脳トレと同じ。2026-11-22 点検の指摘: 過去の日付が残ると取り違えの元)
+      S.assessBatch = { item: d.item, entries: {}, date: S.today, message: Object.keys(people).length + '名分を保存しました（' + dayLabel(res.date) + 'の記録）' };
       S.todayStatusCache = null;
       clearRpcCache();
       render();
     }).catch(function (e) {
       if (err) err.textContent = (e && e.message) || '一括保存できませんでした';
-      if (btn) { btn.disabled = false; btn.textContent = '入力した測定結果を一括保存'; }
+      if (btn) { btn.disabled = false; btn.textContent = recordSaveLabel(date, '入力した測定結果を一括保存'); }
     });
   },
   assessItem: function (el) {
@@ -10551,18 +11637,21 @@ var Actions = {
     var item = d.type === '体力測定' ? (d.item || d.freeItem || '').trim() : '';
     if (d.type === '体力測定' && !item) { if (err) err.textContent = '測定種目を選ぶか入力してください'; return; }
     if (!(d.result || '').trim()) { if (err) err.textContent = (d.type === '体力測定' ? '結果' : '点数') + 'を入力してください'; return; }
+    var date = recordDateValue(d.date);
+    if (!date) { if (err) err.textContent = '測定日は1年前から今日までで選んでください'; return; }
     var btn = document.getElementById('assess-save');
     if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
-    rpc('apiSaveAssessment', { userId: S.currentUserId, date: S.today, type: d.type, item: item, result: d.result.trim(), detail: (d.detail || '').trim() })
+    rpc('apiSaveAssessment', { userId: S.currentUserId, date: date, type: d.type, item: item, result: d.result.trim(), detail: (d.detail || '').trim() })
       .then(function (rec) {
-        S.lastSaved = { kind: 'assessments', id: rec.id, label: (item || d.type) + ' の記録を保存しました' };
-        S.assessDraft = { type: d.type, item: '', freeItem: '', result: '', detail: '' };
+        S.lastSaved = { kind: 'assessments', id: rec.id, label: (rec.date !== S.today ? monthDayLabel(rec.date) + 'の' : '') + (item || d.type) + ' の記録を保存しました' };
+        // 次の方の入力で日付を取り違えないよう、測定日は今日に戻す
+        S.assessDraft = { type: d.type, item: '', freeItem: '', result: '', detail: '', date: S.today };
         clearRpcCache();
         render();
       })
       .catch(function (e) {
         if (err) err.textContent = (e && e.message) || '保存できませんでした';
-        if (btn) { btn.disabled = false; btn.textContent = 'この内容で記録する'; }
+        if (btn) { btn.disabled = false; btn.textContent = recordSaveLabel(date, 'この内容で記録する'); }
       });
   },
   openNotebook: function (userId) {
@@ -10640,7 +11729,6 @@ var Actions = {
     });
   },
   logout: function () {
-    S.menuHistoryOpen = '';
     saveSession('', null);
     sessionStorage.removeItem('currentUserId');
     S.currentUserId = '';
@@ -11048,12 +12136,13 @@ var Actions = {
     render();
   },
   notebookComment: function (value) {
-    S.notebook.comment = String(value || '').slice(0, NOTEBOOK_COMMENT_MAX);
+    // 入力欄の maxlength で上限より先は打てない。以前の長い文章を短くしている途中は切らない(黙って消さない)
+    S.notebook.comment = String(value || '');
     S.notebook.dirty = true;
     var count = document.getElementById('notebook-count');
     if (count) {
-      count.textContent = S.notebook.comment.length + ' / ' + NOTEBOOK_COMMENT_MAX + '文字';
-      count.classList.toggle('warn', S.notebook.comment.length > 240);
+      count.textContent = notebookCountText(S.notebook.comment);
+      count.classList.toggle('warn', S.notebook.comment.length > NOTEBOOK_COMMENT_MAX);
     }
   },
   /** 画面上の文章欄(管理者=編集できる紙面 / 職員=入力欄)へ現在の文章を反映する */
@@ -11072,17 +12161,40 @@ var Actions = {
     Actions.notebookComment(S.notebook.comment); // 文字数カウンターも更新
   },
   notebookUseTemplate: function (text) {
-    S.notebook.comment = ((S.notebook.comment || '').trim() ? S.notebook.comment.trim() + '。' : '') + text;
-    S.notebook.comment = S.notebook.comment.slice(0, NOTEBOOK_COMMENT_MAX);
+    var current = (S.notebook.comment || '').trim();
+    // 今の文章が「。」「！」などで終わっていれば「。」を重ねない(2026-12-02。前は「でした。。本日も」になっていた)
+    var next = (current ? current + (/[。！？!?]$/.test(current) ? '' : '。') : '') + text;
+    if (next.length > NOTEBOOK_COMMENT_MAX && current && text.length <= NOTEBOOK_COMMENT_MAX) {
+      // 2026-12-02 足すと上限を超えるときは、今の文章をこの定型文に入れ替えるか尋ねる(体力測定・ご利用開始の文は40字以上あり、足すだけではほぼ入らないため)
+      if (window.confirm('定型文を足すと' + NOTEBOOK_COMMENT_MAX + '字を超えます。\n\n今の文章を消して、この定型文に入れ替えますか？\n\n「' + text + '」')) {
+        S.notebook.comment = text;
+        Actions.syncNotebookCommentBox(false);
+        return;
+      }
+    }
+    if (next.length > NOTEBOOK_COMMENT_MAX) {
+      // 上限を超えるときは足さずに知らせる(途中で切れた文にしない)
+      var count = document.getElementById('notebook-count');
+      if (count) {
+        count.textContent = '定型文を足すと' + NOTEBOOK_COMMENT_MAX + '字を超えるため、足していません';
+        count.classList.add('warn');
+      }
+      return;
+    }
+    S.notebook.comment = next;
     Actions.syncNotebookCommentBox(false);
   },
   resetNotebookComment: function () {
     if (!S.notebook.data) return;
     // 押すたびに言い回しを変えて作り直す(編集した文章は破棄される)
     S.notebook.variant = (S.notebook.variant || 0) + 1;
-    S.notebook.comment = defaultNotebookComment(S.notebook.data, S.notebook.variant).slice(0, NOTEBOOK_COMMENT_MAX);
+    var dropped = [];
+    S.notebook.comment = fitNotebookComment(defaultNotebookComment(S.notebook.data, S.notebook.variant, dropped));
+    S.notebook.autoDropped = dropped;
     S.notebook.baseComment = S.notebook.comment;
     Actions.syncNotebookCommentBox(true);
+    var note = document.getElementById('notebook-dropped');
+    if (note) note.outerHTML = notebookDroppedHtml(S.notebook.autoDropped);
   },
   notebookPhoto: function (file, input) {
     if (!file) return;
@@ -11121,8 +12233,8 @@ var Actions = {
     if (commentBox) {
       var text = String(commentBox.innerText || '');
       if (text !== S.notebook.comment) S.notebook.dirty = true;
-      S.notebook.comment = text.slice(0, NOTEBOOK_COMMENT_MAX);
-      if (text.length > NOTEBOOK_COMMENT_MAX) commentBox.textContent = S.notebook.comment;
+      // 紙面の欄は maxlength を付けられないので、超えたときは切らずに字数の欄で知らせ、保存のときに止める
+      S.notebook.comment = text;
     }
   },
   /** 連絡帳の本文・写真を保存する。backToMenu=true は職員の入力画面(保存後に記録メニューへ戻る) */
@@ -11132,6 +12244,18 @@ var Actions = {
     if (!data) return Promise.resolve();
     var btn = document.getElementById('notebook-save');
     var err = document.getElementById('notebook-error');
+    var tooLong = S.notebook.comment.trim().length - NOTEBOOK_COMMENT_MAX;
+    if (tooLong > 0 && !notebookCommentUnchanged()) {
+      // 上限を超えた文章は保存しない(2026-11-25 原山さん決定)。保存済みの長い文章を変えずに写真だけ直すときは通す(2026-11-27)
+      var longMessage = '「弐番館より」が' + tooLong + '字多いため保存していません。' + NOTEBOOK_COMMENT_MAX + '字以内に短くしてください。';
+      if (err) err.textContent = longMessage; else showSaveError(longMessage);
+      var countEl = document.getElementById('notebook-count');
+      if (countEl) { countEl.textContent = notebookCountText(S.notebook.comment.trim()); countEl.classList.add('warn'); }
+      // 断ったことは呼び手に返すが、ボタンから呼んだとき(受け手なし)に未処理のエラーにしない(2026-11-25 点検の指摘)
+      var refused = Promise.reject(new Error(longMessage));
+      refused.catch(function () {});
+      return refused;
+    }
     if (btn) { btn.disabled = true; btn.textContent = '保存中…'; }
     var payload = { userId: data.user.id, date: data.date, comment: S.notebook.comment.trim() };
     // 書き直した文を文例の候補として送る(お名前・数字・体調の言葉などを含む文は、サーバーが集めない。2026-11-17)
@@ -11169,9 +12293,18 @@ var Actions = {
   /** asPdf=true か iPhone・iPad のときはPDFにする(ホーム画面のアプリでは印刷画面が出ないため。notebookUsesPdf) */
   printNotebook: function (asPdf) {
     Actions.readNotebookCommentBox();
+    // 直した文章が100字を超えているときは印刷しない(印刷のあとの保存が止まり、紙とシートが食い違い「印刷済み」も付かないため。
+    // 2026-11-25 点検の指摘)。直していない保存済みの長い文章は、今までどおりそのまま印刷する
+    var over = S.notebook.comment.trim().length - NOTEBOOK_COMMENT_MAX;
+    if (S.notebook.dirty && over > 0 && !notebookCommentUnchanged()) {
+      var count = document.getElementById('notebook-count');
+      if (count) { count.textContent = notebookCountText(S.notebook.comment.trim()); count.classList.add('warn'); }
+      showSaveError('「弐番館より」が' + over + '字多いため、印刷していません。' + NOTEBOOK_COMMENT_MAX + '字以内に短くしてから、もう一度印刷してください。');
+      return;
+    }
     var sheet = document.querySelector('.communication-sheet');
     if (sheet) {
-      sheet.className = 'communication-sheet' + notebookDensity(S.notebook.comment, S.notebook.data ? S.notebook.data.exercises.length : 0, S.notebook.data ? notebookVitals(S.notebook.data).length : 0);
+      sheet.className = 'communication-sheet' + notebookDensity(S.notebook.comment, S.notebook.data ? notebookProgramRows(S.notebook.data.exercises).length : 0, S.notebook.data ? notebookVitals(S.notebook.data).length : 0);
       // 文章が欄に収まるいちばん大きな文字に(2026-11-17)。いちばん小さい文字でも切れるときは知らせる
       if (!confirmNotebookOverflow(fitNotebookSheets([sheet]).overflow)) return;
     }
@@ -11199,25 +12332,95 @@ var Actions = {
     setTimeout(function () { document.title = oldTitle; }, 500);
     markDone();
   },
-  /** 記録メニューの「既往歴を見る」を開いた・閉じた(同じ画面の描き直しでは開いたまま。画面を移ると閉じる) */
-  careHistoryToggle: function (userId, open) {
-    if (open) S.menuHistoryOpen = userId;
-    else if (S.menuHistoryOpen === userId) S.menuHistoryOpen = '';
+  /** 実績確認: 日付を選んだ(空なら今日。明日より先は今日にする) */
+  resultsDate: function (value) {
+    var v = String(value || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || v > S.today) v = S.today;
+    S.resultsDate = v;
+    render();
   },
-  /** 長い個人目標の「続きを見る」 */
+  /** 実績確認: 前の日・次の日 */
+  resultsShift: function (days) {
+    var next = shiftDate(S.resultsDate || S.today, days);
+    if (next > S.today) return;
+    S.resultsDate = next;
+    render();
+  },
+  /** 記録メニューの「受付を取り消す」: 確かめの文を出す */
+  cancelCheckinAsk: function (userId) {
+    S.cancelCheckin = { userId: userId, busy: false, blockers: [] };
+    render();
+  },
+  cancelCheckinClose: function () {
+    S.cancelCheckin = null;
+    render();
+  },
+  /** 受付を取り消す。記録がある方はサーバーが断るので、その記録の名前を出す */
+  cancelCheckinRun: function (userId) {
+    if (!S.cancelCheckin || S.cancelCheckin.userId !== userId || S.cancelCheckin.busy) return;
+    S.cancelCheckin.busy = true;
+    render();
+    var u = null;
+    S.users.forEach(function (x) { if (x.id === userId) u = x; });
+    var name = u ? u.name + ' さま' : '';
+    rpc('apiCancelCheckin', userId).then(function (res) {
+      S.todayCheckins = res.todayCheckins || S.todayCheckins;
+      S.todayStatusCache = null;
+      delete S.exerciseCache[userId];
+      if (res.cancelled || res.notFound) {
+        S.cancelCheckin = null;
+        S.lastSaved = null;
+        S.toast = { type: 'notice', title: name + 'の受付を取り消しました', sub: res.notFound ? 'ほかの端末で先に取り消されていました。' : '来所予定(未受付)に戻りました。' };
+        var shown = S.toast;
+        setTimeout(function () { if (S.toast === shown) { S.toast = null; if (location.hash.replace(/^#\/?/, '') === '') render(); } }, 8000);
+        return go('');
+      }
+      S.cancelCheckin = { userId: userId, busy: false, blockers: res.blockers || [] };
+      render();
+    }).catch(function (e) {
+      S.cancelCheckin = { userId: userId, busy: false, blockers: [] };
+      render();
+      showSaveError(((e && e.message) || '受付を取り消せませんでした') + '。電波状況をご確認のうえ、もう一度お試しください');
+    });
+  },
+  /** 長い個人目標・既往歴の「続きを見る」 */
   toggleCareGoal: function (btn) {
-    var row = btn.closest('.care-goal');
+    var row = btn.closest('.care-clamp');
     if (!row) return;
     var opened = row.classList.toggle('is-open');
     btn.textContent = opened ? '閉じる' : '続きを見る';
   },
   /** fresh=true: 受付から開いたとき。本日・今の時刻の部から始める。part を渡すとその部で開く(管理画面の「全員分」は 'all') */
-  openNotebookBatch: function (date, fresh, part) {
+  openNotebookBatch: function (date, fresh, part, onlyUserId) {
     S.notebookBatchDate = date || S.today;
+    S.notebookBatchOnly = onlyUserId || ''; // 1名だけ(個別の入力画面の印刷ボタン)。ほかの開き方では全員
     if (part) S.notebookBatchPart = part;
     else if (fresh) S.notebookBatchPart = defaultNotebookBatchPart(S.notebookBatchDate);
     if (location.hash.replace(/^#\/?/, '') === 'notebook-print') render();
     else go('notebook-print');
+  },
+  /** 1名だけの表示から、来所者全員分の表示にもどす */
+  notebookBatchShowAll: function () {
+    S.notebookBatchOnly = '';
+    drawNotebookBatch(document.getElementById('app'));
+  },
+  /**
+   * 個別の連絡帳の入力画面から、この方の連絡帳だけを印刷する(2026-12-13 現場「一括印刷のあと個別に印刷し直したい」)。
+   * 入力中の写真・文章を保存してから、まとめて印刷の画面をこの方1名だけで開く(文字合わせ・PDF・印刷済みの印はまとめて印刷と同じ)
+   */
+  printNotebookEntry: function () {
+    var user = currentUser();
+    if (!user || !S.notebook.data) return;
+    var btn = document.getElementById('notebook-print-one');
+    var label = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.textContent = '保存しています…'; }
+    Actions.saveNotebook(false).then(function () {
+      clearRpcCache(); // 保存した内容で連絡帳を読み直す
+      Actions.openNotebookBatch(S.today, false, 'all', user.id);
+    }).catch(function () {
+      // 保存できなかったときは印刷しない(理由は saveNotebook が画面に出す)
+      if (btn && document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = label; }
+    });
   },
   /** まとめて印刷する方を切り替える(全員/午前の部/午後の部)。読み込み直さずに描き直す */
   setNotebookBatchPart: function (part) {
@@ -11239,12 +12442,15 @@ var Actions = {
     // 1枚ずつ、文章が欄に収まるいちばん大きな文字に(2026-11-17。印刷・PDFのどちらも)
     var fit = fitNotebookSheets(document.querySelectorAll('.notebook-batch-sheets .communication-sheet'));
     if (!confirmNotebookOverflow(fit.overflow, true)) return;
+    if (!confirmNotebookDropped(S.notebookBatchDropped)) return;
     if (asPdf === true || notebookUsesPdf()) {
       var sheets = Array.prototype.slice.call(document.querySelectorAll('.notebook-batch-sheets .communication-sheet'));
       var button = document.getElementById(asPdf === true ? 'batch-pdf' : 'batch-print');
-      // 印刷するときは5名ずつのPDFに分ける(パソコンの「PDFにする(保存・送る)」は1つのまま)
+      // 全員分を1つのPDFにする(2026-11-27 現場「5枚ずつなど分けず、一括で印刷したい」)。
+      // 11/18 から iPad・iPhone は5名ずつに分けていたが、5枚でも途中で止まり(複合機の A5 切れの疑い)、
+      // 分けても直らないうえに「印刷する」を何回も押す手間だけが増えていた
       makeNotebookPdf(sheets, '連絡帳_' + partName + '_' + date + '.pdf', button, {
-        groupSize: asPdf === true ? 0 : NOTEBOOK_PDF_GROUP_SIZE,
+        groupSize: 0,
         labels: books.map(function (b) { return b.user.name; }),
       }).then(function (ok) { if (ok) markDone(); });
       return;
@@ -11259,6 +12465,7 @@ var Actions = {
   sharePdf: function (i) {
     var part = pdfReadyPart(i);
     if (!part) return;
+    if (!isAppleTouchDevice()) return Actions.openPdf(i); // パソコンは共有メニューではなくPDFを開いて印刷する
     var file = null;
     try { file = new File([part.blob], part.name, { type: 'application/pdf' }); } catch (e) { file = null; }
     if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -11278,6 +12485,12 @@ var Actions = {
     if (!part) return;
     if (S.pdfUrl) URL.revokeObjectURL(S.pdfUrl);
     S.pdfUrl = URL.createObjectURL(part.blob);
+    // パソコンは新しいタブでPDFを開く(そこから印刷する)。開けないとき(ポップアップを止める設定など)は保存する
+    if (!isAppleTouchDevice()) {
+      var win = null;
+      try { win = window.open(S.pdfUrl, '_blank'); } catch (e) { win = null; }
+      if (win) return;
+    }
     var a = document.createElement('a');
     a.href = S.pdfUrl;
     a.download = part.name;
@@ -11290,6 +12503,19 @@ var Actions = {
     if (box) box.parentNode.removeChild(box);
     S.pdfReady = null;
     if (S.pdfUrl) { URL.revokeObjectURL(S.pdfUrl); S.pdfUrl = null; }
+  },
+  /** 曜日別 利用者名簿を A4縦で印刷する */
+  printRoster: function () {
+    var oldTitle = document.title;
+    document.title = '弐番館_曜日別利用者名簿';
+    document.body.classList.add('roster-print');
+    var cleanup = function () {
+      document.body.classList.remove('roster-print');
+      document.title = oldTitle;
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    withPrintPage('A4 portrait', '10mm', function () { window.print(); });
   },
   printQrCards: function (mode) {
     // 用紙の余白は各シート内で取る(名刺サイズを崩さないよう、ブラウザ側の余白は0にする)
@@ -11654,6 +12880,20 @@ var Mock = (function () {
     var d = new Date();
     return d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2);
   }
+  // 測定日・実施日(Code.gs recordDateFor_ と同じ: 空は今日、明日以降と1年より前は断る)
+  function mockRecordDate(value) {
+    var t = todayStr();
+    var v = String(value || '').trim();
+    if (!v) return t;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error('日付の形式が正しくありません。');
+    if (v > t) throw new Error('明日以降の日付では記録できません。');
+    if (v < oneYearBefore(t)) throw new Error('記録できるのは1年前までです。');
+    return v;
+  }
+  function mockStamp() {
+    var d = new Date();
+    return todayStr() + ' ' + nowTime() + ':' + ('0' + d.getSeconds()).slice(-2);
+  }
   function seed() {
     var exercises = [
       { id: 'prep', name: '準備運動', shortName: '準備運動', amountLabel: '実施時間', amountOptions: ['15分'], qrCode: '' },
@@ -11665,9 +12905,9 @@ var Mock = (function () {
     ];
     // 本番の移行(applyFieldExerciseList_)と同じく、旧種目は停止にして現場の一覧を足す
     exercises.forEach(function (ex) { ex.active = ex.id === 'prep'; });
-    ['足浴', '歩行練習', '上半身の運動', '自転車運動', 'ボール運動', 'タオルを用いた運動', '脳トレ', '介護整体',
-      '屋外歩行練習（園芸療法）', '飲み込み体操', 'ストレッチ', '体力測定', '筋力トレーニング', 'トレーニングパチンコ',
-      'マッサージ機', '口腔体操', 'バランス練習', 'その他'].forEach(function (name, i) {
+    ['足浴', 'ペダル運動', 'ボール運動', 'タオル運動', '介護整体', 'トレーニングパチンコ', 'ロープ運動（肩・腕運動）',
+      '歩行練習', 'マッサージ機', '体力測定', '棒体操', '筋力トレーニング', '棒踏み体操', '脳トレ',
+      'バランス練習', 'ストレッチ', 'ステップ運動', '手先の運動', '口腔体操', 'その他'].forEach(function (name, i) {
       exercises.splice(1 + i, 0, { id: name === 'その他' ? 'other' : 'f' + i, name: name, shortName: name, amountLabel: '実施時間', amountOptions: ['15分'], qrCode: '', active: true });
     });
     var usersRaw = [
@@ -11927,7 +13167,24 @@ function mockCollectPhrases(db, list, style) {
   // 2026-11-16 の入れ替えと同じ(Code.gs の applyFieldCognitiveMenu_)。旧メニューは停止で残す
   var MOCK_COG_MENU = ['箸つまみ', '顔合わせ', '置き換え課題', 'エルジパズル', '紅白パズル', '白黒パズル', '輪かけ', 'ペグボード',
     '計算コマ置き（＋−）', '計算コマ置き（×÷）', 'ナンプレ'];
-  function mockCogMenu(db) {
+  /** 確認版(モック): 受付を取り消すと宙に浮く、その日の記録の名前(サーバーの checkinBlockers_ と同じ順) */
+function mockDayBlockers(db, userId, date, checkin) {
+  function mine(list) { return (list || []).some(function (x) { return x.date === date && x.userId === userId; }); }
+  var out = [];
+  if (checkin && String(checkin.checkoutTime || '').trim()) out.push('帰苑');
+  if (mine(db.vitals)) out.push('バイタル');
+  if (mine(db.records)) out.push('機能訓練');
+  if (mine(db.cognitive)) out.push('脳トレ');
+  if (mine(db.assessments)) out.push('体力測定・評価');
+  var nb = (db.notebooks || {})[date + '|' + userId];
+  var st = (db.dailyStatus || []).filter(function (x) { return x.date === date && x.userId === userId; });
+  if (nb && (String(nb.comment || '').trim() || nb.hasPhoto)) out.push('連絡帳');
+  if (st.some(function (x) { return x.notebookDone; })) out.push('連絡帳の印刷済み');
+  if (st.some(function (x) { return x.bathed || x.mealDone; })) out.push('入浴・食事');
+  return out;
+}
+
+function mockCogMenu(db) {
     if (!db.cognitiveMenu) {
       db.cognitiveMenu = ['計算プリント', '漢字プリント', '間違い探し', '塗り絵', 'パズル', '音読', '回想法・昔話']
         .map(function (n, i) { return { id: 'cm' + (i + 1), name: n, active: true }; });
@@ -11948,7 +13205,7 @@ function mockCollectPhrases(db, list, style) {
       var me = mockMe();
       var photos = db.photos || {};
       db.users.forEach(function (x) { x.hasPhoto = !!photos[x.id]; });
-      return { apiVersion: 8, me: me ? { id: me.id, name: me.name, role: me.role, jobTitle: me.jobTitle } : null, capabilities: ['checkout', 'cognitive', 'cognitiveMetrics', 'assessments', 'batchExercise', 'batchAssessment', 'communicationBook', 'staffLogin', 'userPhotos', 'cognitiveMenu', 'careDashboard', 'handoffs', 'templates', 'goalProgress', 'monthlyIndividual', 'exerciseSlots4', 'notebookEntries', 'notebookBatchPrint', 'exerciseMaster', 'gripSides', 'vitalsAll'], users: sortUsersKana(db.users), exercises: db.exercises, cognitiveMenu: mockCogMenu(db), templates: (db.templates || []).filter(function (t) { return t.active !== false; }), notebookPhrases: mockUsedPhrases(db), today: todayStr(), staff: me ? me.name : 'プレビュー', role: me ? me.role : 'staff', todayCheckins: fns.apiGetTodayCheckins() };
+      return { apiVersion: 8, me: me ? { id: me.id, name: me.name, role: me.role, jobTitle: me.jobTitle } : null, capabilities: ['checkout', 'cognitive', 'cognitiveMetrics', 'assessments', 'batchExercise', 'batchAssessment', 'communicationBook', 'staffLogin', 'userPhotos', 'cognitiveMenu', 'careDashboard', 'handoffs', 'templates', 'goalProgress', 'monthlyIndividual', 'exerciseSlots4', 'notebookEntries', 'notebookBatchPrint', 'exerciseMaster', 'gripSides', 'vitalsAll', 'cancelCheckin', 'dayResults', 'cognitiveSet'], users: sortUsersKana(db.users), exercises: db.exercises, cognitiveMenu: mockCogMenu(db), templates: (db.templates || []).filter(function (t) { return t.active !== false; }), notebookPhrases: mockUsedPhrases(db), today: todayStr(), staff: me ? me.name : 'プレビュー', role: me ? me.role : 'staff', todayCheckins: fns.apiGetTodayCheckins() };
     },
     apiAdminSaveCognitiveMenu: function (p) {
       var db = load();
@@ -12078,6 +13335,43 @@ function mockCollectPhrases(db, list, style) {
       rec.dayPart = part;
       save(db);
       return { record: { id: rec.id, userId: userId, dayPart: part }, todayCheckins: fns.apiGetTodayCheckins() };
+    },
+    apiCancelCheckin: function (userId) {
+      var db = load();
+      var t = todayStr();
+      var mineList = db.checkins.filter(function (c) { return c.userId === userId && c.date === t; });
+      if (!mineList.length) return { cancelled: false, notFound: true, blockers: [], todayCheckins: fns.apiGetTodayCheckins() };
+      var blockers = mockDayBlockers(db, userId, t, mineList[0]);
+      if (blockers.length) return { cancelled: false, blockers: blockers, todayCheckins: fns.apiGetTodayCheckins() };
+      db.checkins = db.checkins.filter(function (c) { return !(c.userId === userId && c.date === t); });
+      save(db);
+      return { cancelled: true, blockers: [], todayCheckins: fns.apiGetTodayCheckins() };
+    },
+    apiGetDayResults: function (date) {
+      var db = load();
+      var t = todayStr();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) throw new Error('日付の形が違います。');
+      if (date > t) throw new Error('明日より先の日付は選べません。');
+      var seen = {};
+      var rows = db.checkins.filter(function (c) {
+        if (c.date !== date || seen[c.userId]) return false;
+        seen[c.userId] = true;
+        return true;
+      }).map(function (c) {
+        function mine(list) { return (list || []).filter(function (x) { return x.date === date && x.userId === c.userId; }); }
+        var exIds = {};
+        mine(db.records).forEach(function (r) { exIds[r.exerciseId] = true; });
+        var st = mine(db.dailyStatus)[0] || {};
+        var nb = (db.notebooks || {})[date + '|' + c.userId];
+        return {
+          userId: c.userId,
+          checkin: { id: c.id, time: c.time, checkoutTime: c.checkoutTime || '', transport: c.transport || '', dayPart: c.dayPart || '' },
+          vitalCount: mine(db.vitals).length, exerciseCount: Object.keys(exIds).length,
+          cognitiveCount: mine(db.cognitive).length, assessmentCount: mine(db.assessments).length,
+          notebookDone: !!st.notebookDone, notebookSaved: !!(nb && (String(nb.comment || '').trim() || nb.hasPhoto)),
+        };
+      }).sort(function (a, b) { return timeKey(a.checkin.time) < timeKey(b.checkin.time) ? -1 : timeKey(a.checkin.time) > timeKey(b.checkin.time) ? 1 : 0; });
+      return { date: date, today: t, rows: rows };
     },
     apiCheckout: function (userId, transport) {
       var db = load();
@@ -12253,10 +13547,12 @@ function mockCollectPhrases(db, list, style) {
       var prepRecorded = db.records.some(function (r) { return r.userId === p.userId && r.date === t && r.exerciseId === 'prep'; });
       var ids = prepRecorded ? [] : ['prep'];
       if ((p.exerciseIds || []).indexOf('other') >= 0 && !String(p.otherText || '').trim()) throw new Error('「その他」の運動の内容を入力してください。');
-      (p.exerciseIds || []).forEach(function (id) {
-        var selected = ids.filter(function (x) { return x !== 'prep'; }).length;
-        if (id && id !== 'prep' && ids.indexOf(id) < 0 && selected < EXERCISE_SLOT_COUNT) ids.push(id);
-      });
+      // Code.gs と同じ: 同じ運動も選べる・準備運動のほかは1日合計4コマまで(2026-11-22)
+      var picked = (p.exerciseIds || []).filter(function (id) { return id && id !== 'prep'; });
+      var doneSlots = db.records.filter(function (r) { return r.userId === p.userId && r.date === t && r.exerciseId !== 'prep'; }).length;
+      var left = Math.max(0, EXERCISE_SLOT_COUNT - doneSlots);
+      if (picked.length > left) throw new Error('運動は準備運動のほかに1日' + EXERCISE_SLOT_COUNT + 'コマまでです。本日はあと' + left + 'コマ記録できます。');
+      ids = ids.concat(picked);
       if (!ids.length) return mockAddExerciseNote(db, p.userId, String(p.note || '').trim());
       var records = ids.map(function (id, i) {
         db.seq += 1;
@@ -12277,9 +13573,6 @@ function mockCollectPhrases(db, list, style) {
       var exId = String(p.exerciseId || old.exerciseId);
       if (old.exerciseId === 'prep' && exId !== 'prep') throw new Error('準備運動はほかの運動に変えられません。特記事項だけ直せます。');
       if (old.exerciseId !== 'prep' && exId === 'prep') throw new Error('準備運動には変えられません。');
-      if (exId !== old.exerciseId && exId !== 'other' && db.records.some(function (r) { return r.userId === p.userId && r.date === t && r.id !== old.id && r.exerciseId === exId; })) {
-        throw new Error('この運動は本日すでに記録されています。');
-      }
       var otherText = String(p.otherText || '').trim();
       if (exId === 'other' && !otherText) throw new Error('「その他」の運動の内容を入力してください。');
       var note = String(p.note || '').trim().slice(0, 300);
@@ -12325,18 +13618,31 @@ function mockCollectPhrases(db, list, style) {
         .sort(exerciseOrder);
     },
     apiSaveCognitive: function (p) {
-      var db = load(); db.seq += 1;
-      var rec = { id: 'm' + db.seq, date: p.date || todayStr(), time: nowTime(), userId: p.userId, activity: p.activity, note: p.note || '', durationMinutes: p.durationMinutes === '' ? null : Number(p.durationMinutes), metricValue: p.metricValue === '' ? null : Number(p.metricValue), metricUnit: p.metricUnit || '' };
-      db.cognitive.push(rec); save(db); return rec;
+      return fns.apiSaveCognitiveSet({ userId: p.userId, date: p.date, note: p.note, items: [p] }).records[0];
+    },
+    apiSaveCognitiveSet: function (p) {
+      var date = mockRecordDate(p.date);
+      var items = p.items || [];
+      if (!items.length) throw new Error('脳トレの実施内容を入力してください。');
+      if (items.length > 8) throw new Error('一度に記録できるのは8行までです。');
+      var db = load(); var time = date === todayStr() ? nowTime() : ''; var stamp = mockStamp();
+      var num = function (v) { return v === '' || v == null ? null : Number(v); };
+      var recs = items.map(function (it) {
+        if (!String(it.activity || '').trim()) throw new Error('実施内容を選ぶか入力してください。');
+        if (String(it.level || '').length > 20 || String(it.number || '').length > 20) throw new Error('レベル・番号は20文字以内で入力してください。');
+        db.seq += 1;
+        return { id: 'm' + db.seq, date: date, time: time, enteredAt: stamp, userId: p.userId, activity: it.activity, note: p.note || '', level: it.level || '', number: it.number || '', durationMinutes: num(it.durationMinutes), metricValue: num(it.metricValue), metricUnit: it.metricUnit || '' };
+      });
+      recs.forEach(function (r) { db.cognitive.push(r); }); save(db); return { records: recs };
     },
     apiSaveAssessment: function (p) {
       var db = load(); db.seq += 1;
-      var rec = { id: 'm' + db.seq, date: p.date || todayStr(), userId: p.userId, type: p.type, result: p.result, detail: p.detail || '', item: p.item || '' };
+      var rec = { id: 'm' + db.seq, date: mockRecordDate(p.date), enteredAt: mockStamp(), userId: p.userId, type: p.type, result: p.result, detail: p.detail || '', item: p.item || '' };
       db.assessments.push(rec); save(db); return rec;
     },
     apiSaveAssessmentBatch: function (p) {
       var db = load();
-      var date = todayStr();
+      var date = mockRecordDate(p.date);
       var seen = {};
       var records = [];
       (p.entries || []).forEach(function (entry) {
@@ -12344,11 +13650,15 @@ function mockCollectPhrases(db, list, style) {
         if (!entry.userId || seen[entry.userId + '|' + item] || !String(entry.result || '').trim()) return;
         seen[entry.userId + '|' + item] = true;
         db.seq += 1;
-        var rec = { id: 'm' + db.seq, date: date, userId: entry.userId, type: '体力測定', item: item, result: String(entry.result).trim(), detail: String(entry.detail || '').trim() };
+        var rec = { id: 'm' + db.seq, date: date, enteredAt: mockStamp(), userId: entry.userId, type: '体力測定', item: item, result: String(entry.result).trim(), detail: String(entry.detail || '').trim() };
         db.assessments.push(rec); records.push(rec);
       });
       save(db);
       return { records: records, date: date };
+    },
+    apiGetAssessmentsOn: function (date) {
+      var d = mockRecordDate(date);
+      return { date: d, assessments: load().assessments.filter(function (a) { return a.date === d; }) };
     },
     apiGetCommunicationBook: function (userId, date) {
       var db = load();
@@ -12382,7 +13692,7 @@ function mockCollectPhrases(db, list, style) {
       var prev = db.notebooks[key] || {};
       var photo = p.removePhoto ? '' : (p.photo || prev.photo || '');
       var me = mockMe();
-      db.notebooks[key] = { userId: p.userId, date: p.date || todayStr(), comment: String(p.comment || '').slice(0, 600), hasPhoto: !!photo, photo: photo,
+      db.notebooks[key] = { userId: p.userId, date: p.date || todayStr(), comment: (function (c) { if (c.length > NOTEBOOK_COMMENT_MAX) throw new Error(NOTEBOOK_COMMENT_MAX + '文字以内で入力してください。'); return c; })(String(p.comment || '').trim()), hasPhoto: !!photo, photo: photo,
         updatedBy: me ? me.name : 'プレビュー', updatedAt: todayStr() + ' ' + nowTime() + ':00' };
       if (p.phrases) { try { mockCollectPhrases(db, p.phrases, p.phraseStyle); } catch (e) { /* 連絡帳の保存は止めない */ } }
       save(db);
@@ -12462,7 +13772,8 @@ function mockCollectPhrases(db, list, style) {
       var ex = db.records.filter(function (r) { return r.userId === userId && r.date < t; });
       var exDate = ''; ex.forEach(function (r) { if (r.date > exDate) exDate = r.date; });
       var cog = db.cognitive.filter(function (r) { return r.userId === userId && r.date < t; }).sort(function (a, b) { return (a.date + timeKey(a.time)) < (b.date + timeKey(b.time)) ? -1 : 1; });
-      return { vital: vs.length ? vs[vs.length - 1] : null, exercises: ex.filter(function (r) { return r.date === exDate; }), exerciseDate: exDate, cognitive: cog.length ? cog[cog.length - 1] : null };
+      var lastCog = cog.length ? cog[cog.length - 1] : null;
+      return { vital: vs.length ? vs[vs.length - 1] : null, exercises: ex.filter(function (r) { return r.date === exDate; }), exerciseDate: exDate, cognitive: lastCog, cognitiveSet: lastCog ? cog.filter(function (r) { return r.date === lastCog.date; }) : [] };
     },
     apiSaveHandoff: function (p) {
       var db = load(); if (!db.handoffs) db.handoffs = []; db.seq += 1;
