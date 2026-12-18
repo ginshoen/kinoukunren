@@ -3961,11 +3961,37 @@ details.user-extra > .form-grid { padding-bottom: 12px; }
   body.roster-print .roster-table th, body.roster-print .roster-table td { height: 5.6mm; padding: 1px 4px; }
   body.roster-print .roster-head { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* 機能訓練のまとめて入力(2026-12-17)。画面だけ(印刷には出さない) */
+@media screen {
+  .bulk-open-btn { width: 100%; margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; font-weight: 700; }
+  .bulk-open-btn .ui-icon { width: 20px; height: 20px; }
+  .bulk-card { display: grid; gap: 8px; border-left: 6px solid var(--border-undone); }
+  .bulk-card--on { border-left-color: var(--green); background: #f6fbf8; }
+  .bulk-card--done { border-left-color: var(--green-l2); opacity: .8; }
+  .bulk-card-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+  .bulk-card--done .bulk-card-head { grid-template-columns: minmax(0, 1fr) auto; }
+  .bulk-check { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; font-weight: 700; color: var(--text-sub); min-width: 56px; }
+  .bulk-check input { width: 30px; height: 30px; accent-color: var(--green); }
+  .bulk-name { display: grid; gap: 2px; min-width: 0; }
+  .bulk-name b { font-size: 18px; }
+  .bulk-name small { font-size: 12px; color: var(--text-aux); }
+  .bulk-done-tag { font-size: 12px; font-weight: 700; color: var(--green); border: 1px solid var(--green-l2); border-radius: 999px; padding: 2px 10px; }
+  .bulk-done { font-size: 14px; color: var(--text-sub); line-height: 1.5; }
+  .bulk-slot { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 8px; align-items: center; }
+  .bulk-slot--fixed span:last-child { font-weight: 700; color: var(--text-sub); }
+  .bulk-slot--fixed small { font-weight: 400; color: var(--text-aux); margin-left: 4px; }
+  .bulk-copy { justify-self: start; font-size: 14px; }
+  .bulk-wait { display: grid; justify-items: center; gap: 10px; padding: 48px 16px; text-align: center; color: var(--text-sub); }
+  .bulk-spinner { width: 44px; height: 44px; border-radius: 50%; border: 4px solid var(--green-l4); border-top-color: var(--green); animation: bulk-spin 1s linear infinite; }
+  @keyframes bulk-spin { to { transform: rotate(360deg); } }
+}
+@media print { .bulk-open-btn { display: none !important; } }
 </style>
 
   </head>
   <body>
-<script>window.GAS_API_URL='https://script.google.com/macros/s/AKfycbwZXC8fcXBOKT4qIa1vb0EN4MEidEWytZ-HLvsViKN_hH_etIX6_f7MHkVpP449pIJy/exec';window.GAS_API_TOKEN='';window.APP_BUILD='20261214-1240';window.APP_MOCK=false;window.APP_DEMO=false;</script>
+<script>window.GAS_API_URL='https://script.google.com/macros/s/AKfycbwZXC8fcXBOKT4qIa1vb0EN4MEidEWytZ-HLvsViKN_hH_etIX6_f7MHkVpP449pIJy/exec';window.GAS_API_TOKEN='';window.APP_BUILD='20261218-1129';window.APP_MOCK=false;window.APP_DEMO=false;</script>
     <div id="app">
       <div style="padding: 48px; text-align: center; color: #7a8a7d; font-weight: 700">
         読み込み中…
@@ -4435,9 +4461,11 @@ function redrawIfStill(renderId) {
 function delay(ms) {
   return new Promise(function (resolve) { setTimeout(resolve, ms); });
 }
+// 時間のかかる呼び出しの待ち時間(ミリ秒)
+var RPC_LONG_TIMEOUT = { apiSaveBulkExercises: 90000 }; // まとめて保存は人数分を順に書くので長めに待つ
 function fetchRpc(name, args) {
   var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  var timeoutMs = RPC_READ_TTL[name] ? 12000 : 25000;
+  var timeoutMs = RPC_LONG_TIMEOUT[name] || (RPC_READ_TTL[name] ? 12000 : 25000);
   var timeout = setTimeout(function () { if (controller) controller.abort(); }, timeoutMs);
   return fetch(window.GAS_API_URL, {
     method: 'POST',
@@ -6176,6 +6204,7 @@ function renderRoute() {
   if (h === 'menu') return renderUserMenu(app, renderId);
   if (h === 'vitals') return renderVitals(app, renderId);
   if (h === 'exercise') return renderExerciseScan(app, renderId);
+  if (h === 'bulk-exercise') return renderBulkExercise(app);
   if (h === 'cognitive') return renderCognitive(app, renderId);
   if (h === 'assessment') return renderAssessment(app, renderId);
   if (h === 'notebook-entry') return renderNotebookEntry(app, renderId);
@@ -6247,6 +6276,8 @@ function checkinStatusView() {
       '<span class="checkin-part-count">受付 ' + g.done.length + ' / ' + (g.done.length + g.pending.length) + '名</span></div>' +
       (g.pending.length ? '<div class="checkin-group-label">来所予定(未受付) ' + g.pending.length + '名</div>' + g.pending.map(pendingRow).join('') : '') +
       (g.done.length ? '<div class="checkin-group-label">受付済み ' + g.done.length + '名</div>' + g.done.map(doneRow).join('') : '') +
+      // 部が終わったら、ホワイトボードを見ながら機能訓練をまとめて入れる(2026-12-17 現場要望)
+      (g.done.length && p[0] ? '<button class="btn-outline bulk-open-btn" onclick="return Actions.bulkOpen(\'' + p[0] + '\')">' + uiIcon('exercise') + p[0] + 'の部の機能訓練をまとめて入力</button>' : '') +
       '</div>';
   }).join('');
   var empty = !rows
@@ -7025,6 +7056,152 @@ function renderExerciseScan(app, renderId) {
     if (!isCurrentRender(renderId)) return;
     app.innerHTML = renderErrorHtml('訓練記録を読み込めませんでした', 'exercise');
   });
+}
+
+// ---------------------------------------------------------------- 機能訓練のまとめて入力(2026-12-17 現場要望)
+// 受付画面の各部の「受付済み」の下のボタン → その部の受付済みの方が一覧で出る → ホワイトボードを見ながら
+// 1人ずつ4コマを選び、チェックした方だけをまとめて保存する。すでに運動を記録した方は保存しない(上書きしない)。
+// 当初は写真をAIで読む案だったが、無料で運用するためやめた(外部への送信はない)。
+
+/** 受付済みの方のうち、その部の方(部の決め方は受付画面と同じ) */
+function bulkAttendees(part) {
+  var byId = {};
+  S.users.forEach(function (u) { byId[u.id] = u; });
+  var list = [];
+  S.todayCheckins.forEach(function (c) {
+    var u = byId[c.userId];
+    if (u && visitDayPart(u, S.today, c) === part && list.indexOf(u) < 0) list.push(u);
+  });
+  return sortUsersKana(list);
+}
+/** 本日の記録から、入力用のカードを作る(記録済みの方は、記録した運動を出すだけ) */
+function bulkBuildCards(part, records) {
+  var done = {};
+  (records || []).forEach(function (r) {
+    if (r.exerciseId === PREPARATION_EXERCISE_ID) return;
+    (done[r.userId] = done[r.userId] || []).push(r);
+  });
+  var empty = function () { var a = []; for (var j = 0; j < EXERCISE_SLOT_COUNT; j++) a.push(''); return a; };
+  return bulkAttendees(part).map(function (u) {
+    var mine = (done[u.id] || []).slice().sort(function (a, b) { return timeKey(a.time) < timeKey(b.time) ? -1 : timeKey(a.time) > timeKey(b.time) ? 1 : 0; });
+    return {
+      userId: u.id, slots: empty(), otherText: '', checked: false,
+      already: mine.length > 0,
+      doneNames: mine.map(function (r) {
+        var ex = exerciseById(r.exerciseId);
+        return r.exerciseId === OTHER_EXERCISE_ID && r.load ? 'その他(' + r.load + ')' : (ex ? ex.name : r.exerciseId);
+      }),
+    };
+  });
+}
+/** 「1つ上の方と同じ」で写す元(上にいる、まだ記録していない方で、運動を選んだ方) */
+function bulkPrevious(cards, userId) {
+  var idx = -1;
+  cards.forEach(function (c, i) { if (c.userId === userId) idx = i; });
+  for (var i = idx - 1; i >= 0; i--) {
+    if (!cards[i].already && cards[i].slots.some(Boolean)) return cards[i];
+  }
+  return null;
+}
+
+function bulkCardHtml(c, cards) {
+  var u = userById(c.userId);
+  var name = '<div class="bulk-name"><b>' + esc(u ? u.name : '') + '</b>' + (u && u.careLevel ? '<small>' + esc(u.careLevel) + '</small>' : '') + '</div>';
+  if (c.already) {
+    return '<div class="card bulk-card bulk-card--done">' + '<div class="bulk-card-head">' + name + '<span class="bulk-done-tag">記録済み</span></div>' +
+      '<small class="bulk-done">' + esc(c.doneNames.join('・')) + '</small>' +
+      '<small class="section-note">直すときは、記録メニューの「機能訓練」から直してください。</small></div>';
+  }
+  var selectable = activeExercises().filter(function (ex) { return ex.id !== PREPARATION_EXERCISE_ID; });
+  var slotHtml = c.slots.map(function (id, j) {
+    var options = selectable.map(function (ex) {
+      return '<option value="' + esc(ex.id) + '"' + (id === ex.id ? ' selected' : '') + '>' +
+        esc(ex.id === OTHER_EXERCISE_ID ? ex.name + '（内容を入力）' : ex.name) + '</option>';
+    }).join('');
+    return '<label class="bulk-slot"><span class="slot-number">' + (j + 2) + '</span>' +
+      '<select class="select-plain" aria-label="' + esc(u ? u.name : '') + 'さんの運動' + (j + 1) + '"' +
+      ' onchange="Actions.bulkSlot(\'' + esc(c.userId) + '\',' + j + ', this.value)"><option value="">未実施</option>' + options + '</select></label>';
+  }).join('');
+  var otherHtml = c.slots.indexOf(OTHER_EXERCISE_ID) >= 0
+    ? '<label class="exercise-other"><span class="card-label">「その他」の運動の内容 <span class="required-tag">必須</span></span>' +
+      '<input class="note-area" maxlength="40" value="' + esc(c.otherText) + '" oninput="Actions.bulkOther(\'' + esc(c.userId) + '\', this.value)"></label>'
+    : '';
+  var prev = bulkPrevious(cards, c.userId);
+  return '<div class="card bulk-card' + (c.checked ? ' bulk-card--on' : '') + '">' +
+    '<div class="bulk-card-head">' +
+    '<label class="bulk-check"><input type="checkbox"' + (c.checked ? ' checked' : '') +
+    ' onchange="Actions.bulkCheck(\'' + esc(c.userId) + '\', this.checked)"><span>実施した</span></label>' + name + '</div>' +
+    '<div class="bulk-slot bulk-slot--fixed"><span class="slot-number">1</span><span>準備運動<small>(自動で入ります)</small></span></div>' +
+    slotHtml + otherHtml +
+    (prev ? '<button type="button" class="link-plain bulk-copy" onclick="Actions.bulkCopy(\'' + esc(c.userId) + '\')">1つ上の方と同じにする</button>' : '') +
+    '</div>';
+}
+
+function renderBulkExercise(app) {
+  var b = S.bulk;
+  if (!b) return go('');
+  var head = '<header class="phone-header training">' +
+    '<button class="back-btn gin-back gin-back--always" onclick="return Actions.bulkClose()" aria-label="受付画面に戻る">戻る</button>' +
+    '<div><div class="h-sub">機能訓練記録</div><div class="h-title">' + esc(b.dayPart + 'の部の機能訓練をまとめて入力') + '</div></div></header>';
+  var body = '';
+  if (b.status === 'loading') {
+    body = '<div class="bulk-wait" role="status"><div class="bulk-spinner" aria-hidden="true"></div><strong>本日の記録を読み込んでいます…</strong></div>';
+  } else if (b.status === 'error') {
+    body = '<div class="toast-error" role="alert"><span class="x-circle">✕</span><span>' +
+      '<span class="t-title" style="display:block;">読み込めませんでした</span><span class="t-sub">' + esc(b.message) + '</span></span></div>' +
+      '<button class="btn-primary" style="flex:none;width:100%;" onclick="Actions.bulkOpen(\'' + b.dayPart + '\')">もう一度読み込む</button>' +
+      '<button class="btn-outline" style="flex:none;width:100%;" onclick="Actions.bulkClose()">受付画面に戻る</button>';
+  } else if (b.status === 'done') {
+    var saved = b.results.filter(function (r) { return r.status === 'saved'; });
+    var notSaved = b.results.filter(function (r) { return r.status !== 'saved'; });
+    body = '<div class="toast-success" role="status"><span class="check-circle">✓</span><span>' +
+      '<span class="t-title" style="display:block;">' + saved.length + '名分の機能訓練を保存しました</span>' +
+      '<span class="t-sub">記録メニュー・連絡帳・本日の進捗に反映されます。</span></span></div>' +
+      (notSaved.length
+        ? '<div class="card"><span class="card-label">保存しなかった方</span>' + notSaved.map(function (r) {
+            var u = userById(r.userId);
+            return '<div class="record-line"><b>' + esc(u ? u.name : '') + '</b><small>' + esc(r.message || '') + '</small></div>';
+          }).join('') + '<small class="section-note">必要なら、記録メニューの「機能訓練」から入力してください。</small></div>'
+        : '') +
+      '<button class="btn-primary" style="flex:none;width:100%;" onclick="Actions.bulkClose()">受付画面に戻る</button>';
+  } else {
+    var checked = b.cards.filter(function (c) { return c.checked; }).length;
+    var open = b.cards.filter(function (c) { return !c.already; }).length;
+    body = '<div class="screen-intro compact-intro training-intro"><span class="eyebrow">ホワイトボードを見ながら</span><h1>まとめて入力</h1>' +
+      '<p>実施した運動を選ぶと「実施した」にチェックが入ります。チェックした方だけを保存します。準備運動は自動で入ります。</p></div>' +
+      (b.message ? '<div class="toast-error" role="alert"><span class="x-circle">!</span><span><span class="t-sub">' + esc(b.message) + '</span></span></div>' : '') +
+      (b.cards.length ? b.cards.map(function (c) { return bulkCardHtml(c, b.cards); }).join('')
+        : '<div class="empty-state"><strong>この部の受付済みの方はいません</strong><p>先に受付をしてください。</p></div>') +
+      (open
+        ? '<button class="btn-primary" id="bulk-save" style="flex:none;width:100%;"' + (checked && !b.saving ? '' : ' disabled') +
+          ' onclick="Actions.bulkSave()">' + (b.saving ? '保存しています…' : 'チェックした' + checked + '名分を保存') + '</button>'
+        : '') +
+      '<button class="link-plain" onclick="Actions.bulkClose()">保存せずに受付画面に戻る</button>';
+  }
+  app.innerHTML = '<div class="phone-wrap"><div class="phone">' + head + '<div class="phone-body" style="gap:14px;">' + body + '</div>' + tabBarHtml('') + '</div></div>';
+}
+
+/** 入力中の位置を変えずに描き直す */
+function bulkRerender() {
+  var body = document.querySelector('.phone-body');
+  var y = body ? body.scrollTop : 0;
+  var wy = window.scrollY || 0;
+  renderBulkExercise(document.getElementById('app'));
+  body = document.querySelector('.phone-body');
+  if (body) body.scrollTop = y;
+  window.scrollTo(0, wy);
+}
+/** まとめて入力の画面を今見ているか(保存の途中でほかの画面へ移ったときは、終わっても描き替えない) */
+function bulkOnScreen() {
+  return location.hash.replace(/^#\/?/, '') === 'bulk-exercise';
+}
+/** 受付画面の上に知らせを出す(受付画面を見ていれば、すぐ描き直す) */
+function bulkNotice(toast) {
+  S.toast = toast;
+  if (location.hash.replace(/^#\/?/, '') === '') render();
+}
+function bulkCard(userId) {
+  return S.bulk && S.bulk.cards ? S.bulk.cards.filter(function (c) { return c.userId === userId; })[0] : null;
 }
 
 // ---------------------------------------------------------------- 1d 脳トレ記録
@@ -10655,6 +10832,101 @@ function resizeSelectedImage(file, options) {
 // ---------------------------------------------------------------- アクション
 
 var Actions = {
+  // --- 機能訓練のまとめて入力(2026-12-17) ---
+  bulkOpen: function (part) {
+    if (part !== '午前' && part !== '午後') return false;
+    if (S.bulk && S.bulk.saving) return false;
+    var token = Date.now() + ':' + Math.random();
+    S.bulk = { dayPart: part, status: 'loading', token: token };
+    if (bulkOnScreen()) renderBulkExercise(document.getElementById('app'));
+    else go('bulk-exercise');
+    S.todayStatusCache = null; // ほかの端末で入れた記録も見るため、取り直す
+    getTodayStatus().then(function (res) {
+      if (!S.bulk || S.bulk.token !== token) return;
+      S.bulk = { dayPart: part, status: 'input', token: token, cards: bulkBuildCards(part, res && res.records), message: '' };
+      if (bulkOnScreen()) bulkRerender();
+    }).catch(function (err) {
+      if (!S.bulk || S.bulk.token !== token) return;
+      S.bulk = { dayPart: part, status: 'error', token: token, message: String((err && err.message) || err || '通信を確かめてください') };
+      if (bulkOnScreen()) bulkRerender();
+    });
+    return false;
+  },
+  bulkSlot: function (userId, j, value) {
+    var c = bulkCard(userId);
+    if (!c || c.already) return;
+    c.slots[j] = value || '';
+    if (value) c.checked = true;
+    bulkRerender();
+  },
+  bulkOther: function (userId, value) {
+    var c = bulkCard(userId);
+    if (c) c.otherText = value;
+  },
+  bulkCheck: function (userId, on) {
+    var c = bulkCard(userId);
+    if (!c || c.already) return;
+    c.checked = !!on;
+    bulkRerender();
+  },
+  bulkCopy: function (userId) {
+    var c = bulkCard(userId);
+    if (!c || c.already) return;
+    var p = bulkPrevious(S.bulk.cards, userId);
+    if (!p) return;
+    c.slots = p.slots.slice();
+    if (p.slots.indexOf(OTHER_EXERCISE_ID) >= 0 && !String(c.otherText || '').trim()) c.otherText = p.otherText;
+    c.checked = true;
+    bulkRerender();
+  },
+  bulkSave: function () {
+    var b = S.bulk;
+    if (!b || b.status !== 'input' || b.saving) return;
+    var list = b.cards.filter(function (c) { return c.checked && !c.already; });
+    if (!list.length) return;
+    var problem = '';
+    list.forEach(function (c) {
+      if (problem) return;
+      var u = userById(c.userId);
+      if (c.slots.indexOf(OTHER_EXERCISE_ID) >= 0 && !String(c.otherText || '').trim()) problem = (u ? u.name : '') + 'さんの「その他」の内容を入力してください。';
+    });
+    if (problem) { b.message = problem; bulkRerender(); return; }
+    var onlyPrep = list.filter(function (c) { return !c.slots.some(Boolean); }).length;
+    if (onlyPrep && !window.confirm('運動を選んでいない方が' + onlyPrep + '名います。準備運動だけを保存しますか?')) return;
+    b.message = '';
+    b.saving = true;
+    bulkRerender();
+    var items = list.map(function (c) {
+      return { userId: c.userId, exerciseIds: c.slots.filter(Boolean), otherText: c.slots.indexOf(OTHER_EXERCISE_ID) >= 0 ? String(c.otherText || '').trim() : '' };
+    });
+    rpc('apiSaveBulkExercises', { dayPart: b.dayPart, items: items }).then(function (res) {
+      S.exerciseCache = {};
+      S.todayStatusCache = null;
+      if (S.bulk !== b) return;
+      b.saving = false;
+      b.status = 'done';
+      b.results = (res && res.results) || [];
+      if (bulkOnScreen()) return bulkRerender();
+      // 保存の途中でほかの画面へ移っていたときは、受付画面の上に結果を出す
+      var n = b.results.filter(function (r) { return r.status === 'saved'; }).length;
+      var rest = b.results.length - n;
+      bulkNotice({ type: rest ? 'error' : 'notice', title: b.dayPart + 'の部の機能訓練を' + n + '名分保存しました',
+        sub: rest ? '保存しなかった方が' + rest + '名います。「まとめて入力」を開き直して確かめてください。' : '記録メニュー・連絡帳・本日の進捗に反映されます。' });
+    }).catch(function (err) {
+      if (S.bulk !== b) return;
+      b.saving = false;
+      b.message = '保存できませんでした: ' + String((err && err.message) || err) + '。通信を確かめて、もう一度「保存」を押してください(保存済みの方は二重にはなりません)。';
+      if (bulkOnScreen()) return bulkRerender();
+      S.bulk = null;
+      bulkNotice({ type: 'error', title: b.dayPart + 'の部の機能訓練を保存できませんでした', sub: '通信を確かめて、「まとめて入力」からもう一度入れてください(保存済みの方は二重にはなりません)。' });
+    });
+  },
+  bulkClose: function () {
+    if (S.bulk && S.bulk.saving) return false;
+    S.bulk = null;
+    go('');
+    return false;
+  },
   // --- 受付 ---
   checkin: function (userId) {
     if (S.checkinPending) return;
@@ -13540,6 +13812,31 @@ function mockCogMenu(db) {
       db.records.push(rec);
       save(db);
       return { record: rec, todayExercises: fns.apiGetTodayExercises(p.userId) };
+    },
+    // Code.gs apiSaveBulkExercises_ と同じ決まり(受付のない方・記録済みの方は保存しない)
+    apiSaveBulkExercises: function (p) {
+      var db = load();
+      var t = todayStr();
+      var results = (p.items || []).map(function (it) {
+        var mine = db.records.filter(function (r) { return r.userId === it.userId && r.date === t; });
+        if (!db.checkins.some(function (c) { return c.userId === it.userId && c.date === t; })) return { userId: it.userId, status: 'skipped', message: '本日の受付がありません。先に受付してください。' };
+        var ids = (it.exerciseIds || []).filter(function (x) { return x && x !== 'prep'; });
+        var doneEx = mine.filter(function (r) { return r.exerciseId !== 'prep'; });
+        if (doneEx.length || (!ids.length && mine.length)) {
+          var key = function (list) { return list.slice().sort().join('|'); };
+          var same = key(doneEx.map(function (r) { return r.exerciseId + ':' + (r.exerciseId === 'other' ? r.load : ''); })) ===
+            key(ids.map(function (id) { return id + ':' + (id === 'other' ? String(it.otherText || '').trim() : ''); }));
+          if (same) return { userId: it.userId, status: 'saved', already: true, message: '同じ内容で保存済みでした(二重には保存していません)。', records: mine };
+          return { userId: it.userId, status: 'skipped', message: '本日の運動はすでに記録されています(上書きしません)。' };
+        }
+        try {
+          var saved = fns.apiSaveExerciseBatch({ userId: it.userId, exerciseIds: ids, otherText: it.otherText || '', note: '' });
+          return { userId: it.userId, status: 'saved', records: saved.records || [] };
+        } catch (e) {
+          return { userId: it.userId, status: 'error', message: String(e && e.message || e) };
+        }
+      });
+      return { results: results };
     },
     apiSaveExerciseBatch: function (p) {
       var db = load();
