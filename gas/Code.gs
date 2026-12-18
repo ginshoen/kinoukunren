@@ -193,6 +193,7 @@ var API_REGISTRY = {
   apiSaveAssessmentBatch: { fn: apiSaveAssessmentBatch_, auth: 'staff' },
   apiGetAssessmentsOn: { fn: apiGetAssessmentsOn_, auth: 'staff' },
   apiGetTodayExercises: { fn: apiGetTodayExercises_, auth: 'staff' },
+  apiSaveBulkExercises: { fn: apiSaveBulkExercises_, auth: 'staff' },
   apiEditExerciseRecord: { fn: apiEditExerciseRecord_, auth: 'staff' },
   apiEditVital: { fn: apiEditVital_, auth: 'staff' },
   apiGetTodayAlerts: { fn: apiGetTodayAlerts_, auth: 'staff' },
@@ -2063,6 +2064,17 @@ function apiSaveExercise_(payload) {
 var EXERCISE_SLOT_COUNT = 4;
 
 function apiSaveExerciseBatch_(payload) {
+  return saveExerciseBatch_(payload, {});
+}
+
+/**
+ * 機能訓練の一括保存の本体。opts.skipIfRecorded(まとめて入力用): 本日すでに運動(準備運動のほか)を記録した方、
+ * 運動を選ばずに準備運動まで記録済みの方には書かず {skipped: true, same, records} を返す。確かめはロックの中で行う
+ * (2026-12-17 検証の指摘: 2台で同時に保存しても、通信が遅れて押し直しても二重に入らない)。
+ * same は、記録済みの運動が今回選んだ運動と同じ(押し直しで1回目が入っていた)とき true。
+ */
+function saveExerciseBatch_(payload, opts) {
+  opts = opts || {};
   var userExists = allUsers_().some(function (u) { return u.id === payload.userId; });
   if (!userExists) throw new Error('利用者が見つかりません。');
   var requested = Array.isArray(payload.exerciseIds) ? payload.exerciseIds : [];
@@ -2082,7 +2094,7 @@ function apiSaveExerciseBatch_(payload) {
   // 「その他」は入力した運動名を「負荷」列に残す(この列は15分コマ形式では使っていない)
   var otherText = safeText_(payload.otherText, 40);
   if (picked.indexOf(OTHER_EXERCISE_ID) >= 0 && !otherText) throw new Error('「その他」の運動の内容を入力してください。');
-  if (!picked.length) {
+  if (!picked.length && !opts.skipIfRecorded) {
     // 運動を選ばずに保存したとき: 準備運動がまだなら準備運動だけを記録、記録済みなら特記事項の書き足し(前と同じ)
     var prepDone = recordsOn_(date).some(function (r) { return r.userId === userId && r.exerciseId === 'prep'; });
     if (prepDone) return addExerciseNote_(userId, note);
@@ -2098,6 +2110,15 @@ function apiSaveExerciseBatch_(payload) {
     assertCheckinNotCancelled_(userId, date);
     var todays = recordsOn_(date).filter(function (r) { return r.userId === userId; });
     var prepRecorded = todays.some(function (r) { return r.exerciseId === 'prep'; });
+    if (opts.skipIfRecorded) {
+      var doneEx = todays.filter(function (r) { return r.exerciseId !== 'prep'; });
+      if (doneEx.length || (!picked.length && todays.length)) {
+        var key = function (list) { return list.slice().sort().join('|'); };
+        var same = key(doneEx.map(function (r) { return r.exerciseId + ':' + (r.exerciseId === OTHER_EXERCISE_ID ? r.load : ''); })) ===
+          key(picked.map(function (id) { return id + ':' + (id === OTHER_EXERCISE_ID ? otherText : ''); }));
+        return { skipped: true, same: same, records: todays };
+      }
+    }
     if (picked.length) {
       var doneSlots = todays.filter(function (r) { return r.exerciseId !== 'prep'; }).length;
       var left = Math.max(0, EXERCISE_SLOT_COUNT - doneSlots);
@@ -2186,6 +2207,62 @@ function apiGetTodayExercises_(userId) {
   return recordsOn_(today)
     .filter(function (e) { return e.userId === userId; })
     .sort(exerciseOrder_);
+}
+
+// ---------------------------------------------------------------- 機能訓練のまとめて入力(2026-12-17 現場要望・原山さん了承)
+// 受付画面の各部の「受付済み」の下のボタンから、その部の方の運動(準備運動＋4コマ)をホワイトボードを見ながら一覧で選び、まとめて保存する。
+// 当初は写真をAIで読む案だったが、無料で運用するため写真の読み取りはやめた(外部への送信なし)。
+var BULK_EXERCISE_MAX_USERS_ = 40;
+
+/**
+ * 選んだ方の機能訓練をまとめて保存する。payload: {dayPart, items:[{userId, exerciseIds, otherText}]}
+ * 1人ずつ今の保存の本体(saveExerciseBatch_ の skipIfRecorded)を使う。本日の受付がない方・取り消された方・すでに運動を記録した方は保存しない(上書きしない)。
+ * 返す: {results:[{userId, name, status:'saved'|'skipped'|'error', message, records}]}
+ */
+function apiSaveBulkExercises_(payload) {
+  payload = payload || {};
+  var part = normalizeDayPart_(payload.dayPart);
+  if (!part) throw new Error('午前の部か午後の部を選んでください。');
+  var items = Array.isArray(payload.items) ? payload.items : [];
+  if (!items.length) throw new Error('保存する方を選んでください。');
+  if (items.length > BULK_EXERCISE_MAX_USERS_) throw new Error('一度に保存できるのは' + BULK_EXERCISE_MAX_USERS_ + '名までです。');
+  var seen = {};
+  items.forEach(function (it) {
+    var id = String((it && it.userId) || '');
+    if (!id) throw new Error('利用者が選ばれていない方がいます。');
+    if (seen[id]) throw new Error('同じ方が2回選ばれています。');
+    seen[id] = true;
+  });
+  var users = {};
+  allUsers_().forEach(function (u) { users[u.id] = u; });
+  var today = todayStr_();
+  return { results: items.map(function (it) {
+    var userId = String(it.userId);
+    var name = users[userId] ? users[userId].name : '';
+    try {
+      if (!users[userId]) return { userId: userId, status: 'error', message: '利用者が見つかりません。' };
+      invalidateRequestRows_('checkins');
+      invalidateRequestRows_('records');
+      invalidateRequestRows_('voids');
+      if (!checkinsOn_(today).some(function (c) { return c.userId === userId; })) {
+        return { userId: userId, name: name, status: 'skipped', message: '本日の受付がありません。先に受付してください。' };
+      }
+      var ids = (Array.isArray(it.exerciseIds) ? it.exerciseIds : []).map(function (x) { return String(x || '').trim(); })
+        .filter(function (x) { return x && x !== 'prep'; });
+      if (ids.length > EXERCISE_SLOT_COUNT) return { userId: userId, name: name, status: 'error', message: '運動は' + EXERCISE_SLOT_COUNT + 'コマまでです。' };
+      // 記録済みかどうかは、保存の本体がロックの中で確かめる(同時に保存しても二重に入らない)
+      var saved = saveExerciseBatch_({ userId: userId, exerciseIds: ids, otherText: it.otherText || '', note: '' }, { skipIfRecorded: true });
+      if (saved.skipped && saved.same) {
+        return { userId: userId, name: name, status: 'saved', already: true, message: '同じ内容で保存済みでした(二重には保存していません)。', records: saved.records || [] };
+      }
+      if (saved.skipped) {
+        return { userId: userId, name: name, status: 'skipped', message: '本日の運動はすでに記録されています(上書きしません)。' };
+      }
+      return { userId: userId, name: name, status: 'saved', records: saved.records || [] };
+    } catch (e) {
+      return { userId: userId, name: name, status: 'error', message: String((e && e.message) || e) };
+    }
+  }) };
 }
 
 // ---------------------------------------------------------------- 当日の記録を直す(2026-11-17 現場要望)
