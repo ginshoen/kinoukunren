@@ -751,6 +751,29 @@ function appendRowNoLock_(key, row) {
   }
 }
 
+/**
+ * 直した記録を、元の記録のすぐ下の行に入れる(ロックの中で呼ぶ。2026-12-18 現場要望「直しても運動の順番が変わらないように」)。
+ * 同じ時刻の記録は行の順に並ぶため、一番下に足すと直した運動が最後に回っていた。
+ * 元の行が見つからないとき・元の行が一番下のときは、今までどおり一番下に足す。列は増やさない(前の版へ戻しても読める)。
+ */
+function insertRowAfterIdNoLock_(key, afterId, row) {
+  var sh = sheet_(key);
+  var last = sh.getLastRow();
+  var at = -1;
+  if (last >= 2) {
+    var ids = sh.getRange(2, 1, last - 1, 1).getValues();
+    for (var i = ids.length - 1; i >= 0; i--) {
+      if (String(ids[i][0]) === String(afterId)) { at = i + 2; break; }
+    }
+  }
+  if (at < 2 || at >= last) return appendRowNoLock_(key, row);
+  sh.insertRowsAfter(at, 1);
+  sh.getRange(at + 1, 1, 1, row.length)
+    .setNumberFormat('@')
+    .setValues([row.map(String)]);
+  invalidateRequestRows_(key);
+}
+
 // ---------------------------------------------------------------- 変換
 
 function toUser_(r) {
@@ -2180,7 +2203,8 @@ function addExerciseNote_(userId, note) {
       amount: holder.amount || '15分', load: holder.load || '', note: merged,
     };
     // 新しい記録を先に足し、そのあとで元の記録を取り消す(間で失敗しても、記録が消えずに二重に見えるだけにする。点検の指摘)
-    appendRowNoLock_('records', [
+    // 元の記録のすぐ下に入れて、運動の並びを変えない(2026-12-18)
+    insertRowAfterIdNoLock_('records', holder.id, [
       rec.id, rec.date, rec.time, rec.userId, rec.exerciseId, rec.amount, rec.load, rec.note, currentStaffName_(),
     ]);
     voidRecordNoLock_('records', holder.id, editStamp_());
@@ -2338,7 +2362,8 @@ function apiEditExerciseRecord_(payload) {
       return { removed: null, record: old, unchanged: true, notebook: notebookStateToday_(userId) };
     }
     // 新しい記録を先に足し、そのあとで元の記録を取り消す(間で失敗しても記録が消えない)
-    appendRowNoLock_('records', [
+    // 元の記録のすぐ下に入れて、直した運動が最後に回らないようにする(2026-12-18 現場要望)
+    insertRowAfterIdNoLock_('records', old.id, [
       rec.id, rec.date, rec.time, rec.userId, rec.exerciseId, rec.amount, rec.load, rec.note, currentStaffName_(),
     ]);
     voidRecordNoLock_('records', old.id, stamp);
