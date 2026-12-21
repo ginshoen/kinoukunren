@@ -2942,18 +2942,39 @@ function exSaveLabel(records, d) {
   return hasPrep && !picked ? '特記事項を書き足す' : '選択した運動を記録する';
 }
 
+/**
+ * 一覧の、取り消した記録があった位置に直した記録を入れる(なければ最後に足す)。
+ * 直した運動が最後に回らないようにする(2026-12-18 現場要望。サーバーも元の行のすぐ下に入れる)
+ */
+function replaceInPlace(list, gone, added) {
+  var addIds = {};
+  added.forEach(function (x) { addIds[x.id] = true; });
+  var out = [], placed = false;
+  (list || []).forEach(function (x) {
+    if (addIds[x.id]) return;
+    if (gone[x.id]) {
+      if (!placed) { out = out.concat(added); placed = true; }
+      return;
+    }
+    out.push(x);
+  });
+  return placed ? out : out.concat(added);
+}
+
 /** 直した・取り消した記録を、手元の当日の記録(メニューの状況表示・訓練画面)に反映する */
 function replaceTodayItems(kind, removedIds, added) {
   var gone = {};
   (removedIds || []).forEach(function (id) { if (id) gone[id] = true; });
   added = (added || []).filter(Boolean);
   var c = S.todayStatusCache;
-  if (c && c.data) c.data[kind] = (c.data[kind] || []).filter(function (x) { return !gone[x.id]; });
-  patchTodayStatus(kind, added);
+  if (c && c.data) {
+    c.data[kind] = replaceInPlace(c.data[kind], gone, added);
+    c.expires = Date.now() + 45000;
+  }
   if (kind === 'records') {
     var ex = S.exerciseCache[S.currentUserId];
     if (ex && ex.data) {
-      ex.data = ex.data.filter(function (x) { return !gone[x.id]; }).concat(added).sort(exerciseOrder);
+      ex.data = replaceInPlace(ex.data, gone, added).sort(exerciseOrder);
       ex.expires = Date.now() + 45000;
     }
   }
@@ -9392,10 +9413,9 @@ function mockAddExerciseNote(db, userId, note) {
   if (base === adding || base.slice(-(adding.length + 1)) === '。' + adding) return { records: [holder], removed: [], unchanged: true, notebook: mockNotebookState(db, userId) };
   var merged = base ? base + '。' + adding : adding;
   if (merged.length > 300) throw new Error('特記事項は合わせて300文字以内にしてください。');
-  db.records = db.records.filter(function (r) { return r.id !== holder.id; });
   db.seq += 1;
   var rec = { id: 'm' + db.seq, date: holder.date, time: holder.time, userId: userId, exerciseId: holder.exerciseId, amount: holder.amount || '15分', load: holder.load || '', note: merged };
-  db.records.push(rec);
+  db.records.splice(db.records.indexOf(holder), 1, rec);
   save(db);
   return { records: [rec], removed: [holder.id], notebook: mockNotebookState(db, userId) };
 }
@@ -9878,10 +9898,9 @@ function mockCogMenu(db) {
       if (exId === old.exerciseId && loadText === (old.exerciseId === 'other' ? old.load : '') && note === (old.note || '')) {
         return { removed: null, record: old, unchanged: true, notebook: mockNotebookState(db, p.userId) };
       }
-      drop();
       db.seq += 1;
       var rec = { id: 'm' + db.seq, date: old.date, time: old.time, userId: p.userId, exerciseId: exId, amount: old.amount || '15分', load: loadText, note: note };
-      db.records.push(rec);
+      db.records.splice(db.records.indexOf(old), 1, rec);
       save(db);
       return { removed: old.id, record: rec, notebook: mockNotebookState(db, p.userId) };
     },
