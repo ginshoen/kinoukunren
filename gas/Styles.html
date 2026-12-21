@@ -3977,4 +3977,13 @@ details.user-extra > .form-grid { padding-bottom: 12px; }
   @keyframes bulk-spin { to { transform: rotate(360deg); } }
 }
 @media print { .bulk-open-btn { display: none !important; } }
+/* 評価記録をあとから直す(2026-12-21 現場要望) */
+.assess-edit-btn { min-height: 44px; padding: 8px 14px; font: inherit; font-size: 14px; font-weight: 700; color: var(--green-dark); border: 1px solid var(--line, #d8ded6); border-radius: 999px; background: #fff; cursor: pointer; white-space: nowrap; }
+.record-line .assess-edit-btn { grid-row: 1; grid-column: 3; align-self: center; }
+.assessment-saved-item { display: inline-flex; align-items: center; gap: 6px; margin: 2px 8px 2px 0; }
+.assessment-saved .assess-edit-btn { min-height: 36px; padding: 4px 12px; font-size: 13px; }
+.assess-edit-cell { white-space: nowrap; width: 1%; }
+.assess-edit-sheet { max-height: 90dvh; }
+.assess-edit-before { font-size: 13px; color: var(--text-aux); background: var(--input-bg, #f6f8f5); border-radius: 10px; padding: 8px 10px; }
+@media print { .assess-edit-btn, .assess-edit-cell { display: none !important; } }
 </style>
