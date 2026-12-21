@@ -192,6 +192,7 @@ var API_REGISTRY = {
   apiSaveAssessment: { fn: apiSaveAssessment_, auth: 'staff' },
   apiSaveAssessmentBatch: { fn: apiSaveAssessmentBatch_, auth: 'staff' },
   apiGetAssessmentsOn: { fn: apiGetAssessmentsOn_, auth: 'staff' },
+  apiEditAssessment: { fn: apiEditAssessment_, auth: 'staff' },
   apiGetTodayExercises: { fn: apiGetTodayExercises_, auth: 'staff' },
   apiSaveBulkExercises: { fn: apiSaveBulkExercises_, auth: 'staff' },
   apiEditExerciseRecord: { fn: apiEditExerciseRecord_, auth: 'staff' },
@@ -1063,7 +1064,7 @@ function apiGetBootstrap_() {
   var me = CURRENT_STAFF_;
   return {
     apiVersion: 8,
-    capabilities: ['checkout', 'cognitive', 'cognitiveMetrics', 'assessments', 'batchExercise', 'batchAssessment', 'communicationBook', 'staffLogin', 'userPhotos', 'cognitiveMenu', 'careDashboard', 'handoffs', 'templates', 'goalProgress', 'monthlyIndividual', 'exerciseSlots4', 'notebookEntries', 'notebookBatchPrint', 'exerciseMaster', 'gripSides', 'vitalsAll', 'cancelCheckin', 'dayResults', 'cognitiveSet'],
+    capabilities: ['checkout', 'cognitive', 'cognitiveMetrics', 'assessments', 'batchExercise', 'batchAssessment', 'communicationBook', 'staffLogin', 'userPhotos', 'cognitiveMenu', 'careDashboard', 'handoffs', 'templates', 'goalProgress', 'monthlyIndividual', 'exerciseSlots4', 'notebookEntries', 'notebookBatchPrint', 'exerciseMaster', 'gripSides', 'vitalsAll', 'cancelCheckin', 'dayResults', 'cognitiveSet', 'assessmentEdit'],
     // 起動時の往復を1回にするため、ログイン中の職員情報も一緒に返す(apiGetSession を別に呼ばない)
     me: me ? { id: me.id, name: me.name, role: me.role, jobTitle: me.jobTitle } : null,
     users: allUsers_(),
@@ -2546,6 +2547,60 @@ function apiSaveAssessment_(payload) {
 }
 
 var GRIP_SIDES = ['右', '左'];
+
+/**
+ * 体力測定・HDS-R・MMSE の記録を、あとから直す・取り消す(2026-12-21 現場要望「間違えて登録したときに後から直したい」)。
+ * payload: { userId, recordId, date?, item?, result?, detail?, remove? }
+ *  - 運動・バイタルの直しと同じく、元の記録は消さずに取り消し(取消記録シートに取消日時・取消者が残る)にし、
+ *    直した内容を元の行のすぐ下に新しい記録として足す(記録者は直した職員)。シートの列は増やさない
+ *  - 体力測定は過去の日付でも入力できるため、本日以外の記録も直せる(原山さん 12/21 了承)。職員ならだれでも
+ *  - 測定日を変えるときは、保存と同じ範囲(今日〜1年前)だけ。測定日を変えなければ1年より前の記録も直せる
+ *  - 評価の種類(体力測定・HDS-R・MMSE)は変えられない。種目は体力測定だけ
+ */
+function apiEditAssessment_(payload) {
+  payload = payload || {};
+  var userId = String(payload.userId || '');
+  if (!allUsers_().some(function (u) { return u.id === userId; })) throw new Error('利用者が見つかりません。');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    // ほかの端末の保存・取り消しを待ってから読み直す
+    invalidateRequestRows_('assessments');
+    invalidateRequestRows_('voids');
+    var recordId = String(payload.recordId || '');
+    var old = allAssessments_().filter(function (a) { return a.id === recordId && a.userId === userId; })[0];
+    if (!old) throw new Error('この記録は、ほかの端末で直されたか取り消されています。画面を読み込み直してください。');
+    var stamp = editStamp_();
+    if (payload.remove) {
+      voidRecordNoLock_('assessments', old.id, stamp);
+      return { removed: old.id, record: null };
+    }
+    var dateText = String(payload.date == null ? '' : payload.date).trim();
+    var date = !dateText || dateText === old.date ? old.date : recordDateFor_(dateText);
+    var item = old.type === '体力測定' ? safeText_(payload.item == null ? old.item : payload.item, 40) : old.item;
+    if (old.type === '体力測定' && !item) throw new Error('測定種目を選択してください。');
+    var result = safeText_(payload.result, 120);
+    if (!result) throw new Error('結果を入力してください。');
+    var detail = safeText_(payload.detail, 500);
+    if (date === old.date && item === old.item && result === old.result && detail === old.detail) {
+      return { removed: null, record: old, unchanged: true };
+    }
+    if (date !== old.date) assertCheckinNotCancelled_(userId, date);
+    var rec = {
+      id: newId_(), date: date, userId: userId, type: old.type, result: result, detail: detail,
+      item: item, enteredAt: stamp,
+    };
+    var row = withEnteredAt_('assessments', [rec.id, rec.date, rec.userId, rec.type, rec.result, rec.detail, currentStaffName_(), rec.item],
+      rec.date, rec.enteredAt);
+    if (row.length <= HEADERS.assessments.length) rec.enteredAt = '';
+    // 新しい記録を先に足し、そのあとで元の記録を取り消す(間で失敗しても記録が消えない)
+    insertRowAfterIdNoLock_('assessments', old.id, row);
+    voidRecordNoLock_('assessments', old.id, stamp);
+    return { removed: old.id, record: rec };
+  } finally {
+    lock.releaseLock();
+  }
+}
 
 /** 選んだ日の評価記録(体力測定の一括入力で「その日に記録済み」を出すため。2026-11-22) */
 function apiGetAssessmentsOn_(date) {
