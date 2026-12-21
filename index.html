@@ -3987,11 +3987,20 @@ details.user-extra > .form-grid { padding-bottom: 12px; }
   @keyframes bulk-spin { to { transform: rotate(360deg); } }
 }
 @media print { .bulk-open-btn { display: none !important; } }
+/* 評価記録をあとから直す(2026-12-21 現場要望) */
+.assess-edit-btn { min-height: 44px; padding: 8px 14px; font: inherit; font-size: 14px; font-weight: 700; color: var(--green-dark); border: 1px solid var(--line, #d8ded6); border-radius: 999px; background: #fff; cursor: pointer; white-space: nowrap; }
+.record-line .assess-edit-btn { grid-row: 1; grid-column: 3; align-self: center; }
+.assessment-saved-item { display: inline-flex; align-items: center; gap: 6px; margin: 2px 8px 2px 0; }
+.assessment-saved .assess-edit-btn { min-height: 36px; padding: 4px 12px; font-size: 13px; }
+.assess-edit-cell { white-space: nowrap; width: 1%; }
+.assess-edit-sheet { max-height: 90dvh; }
+.assess-edit-before { font-size: 13px; color: var(--text-aux); background: var(--input-bg, #f6f8f5); border-radius: 10px; padding: 8px 10px; }
+@media print { .assess-edit-btn, .assess-edit-cell { display: none !important; } }
 </style>
 
   </head>
   <body>
-<script>window.GAS_API_URL='https://script.google.com/macros/s/AKfycbwZXC8fcXBOKT4qIa1vb0EN4MEidEWytZ-HLvsViKN_hH_etIX6_f7MHkVpP449pIJy/exec';window.GAS_API_TOKEN='';window.APP_BUILD='20261221-1051';window.APP_MOCK=false;window.APP_DEMO=false;</script>
+<script>window.GAS_API_URL='https://script.google.com/macros/s/AKfycbwZXC8fcXBOKT4qIa1vb0EN4MEidEWytZ-HLvsViKN_hH_etIX6_f7MHkVpP449pIJy/exec';window.GAS_API_TOKEN='';window.APP_BUILD='20261221-1249';window.APP_MOCK=false;window.APP_DEMO=false;</script>
     <div id="app">
       <div style="padding: 48px; text-align: center; color: #7a8a7d; font-weight: 700">
         読み込み中…
@@ -4610,6 +4619,8 @@ var S = {
   cogDraft: null,       // 脳トレ記録下書き {date, note(様子), rows:[{activity, free, level, number, durationMinutes, metricOpen, metricValue, metricUnit}]}
   assessDraft: null,    // 評価記録下書き {type, item, freeItem, result, detail}
   assessBatch: null,    // 体力測定一括入力 {item, entries, message}
+  assessEdit: null,     // 評価記録を直す小窓 {id, userId, type, date, item, result, detail}
+  assessEditRecs: {},   // 画面に出した評価記録 id -> 記録(「直す」ボタンから小窓を開くため)
   exerciseCache: {},    // userId -> {data, expires}（画面往復時の再通信を削減）
   todayStatusCache: null, // 本日の全記録 {data, expires}（記録メニューの状況表示用）
   admin: { userId: '', month: '', notebookUserId: '', notebookDate: '' },
@@ -4994,6 +5005,80 @@ function lateEntryMark(r) {
   var at = String((r && r.enteredAt) || '');
   if (!at || at.slice(0, 10) === r.date) return '';
   return ' · <span class="late-entry">あとから入力(' + esc(shortDate(at.slice(0, 10))) + ')</span>';
+}
+
+// ---------------------------------------------------------------- 評価記録をあとから直す(2026-12-21 現場要望)
+// 体力測定・HDS-R・MMSE を間違えて登録したときに、管理画面の評価記録・体力測定の一括入力・評価の直近の記録から直す。
+// 元の記録は消さずに取り消し、直した内容を新しい記録として足す(Code.gs apiEditAssessment_)。日付の制限なし・職員ならだれでも
+
+/** サーバーが評価記録の直しに対応しているか(画面だけ先に新しくなった場合はボタンを出さない) */
+function canEditAssessment() {
+  return S.capabilities.indexOf('assessmentEdit') >= 0;
+}
+/** 評価記録の「直す」ボタン */
+function assessEditBtn(rec, label) {
+  if (!rec || !rec.id || !canEditAssessment()) return '';
+  S.assessEditRecs[rec.id] = rec;
+  return '<button type="button" class="assess-edit-btn" onclick="event.stopPropagation();Actions.assessEditOpen(\'' + esc(rec.id) + '\')"' +
+    ' aria-label="' + esc((rec.item || rec.type) + ' ' + rec.result + ' の記録を直す') + '">' + esc(label || '直す') + '</button>';
+}
+/** 直すときに選べる体力測定の種目(握力は右・左を別の種目として残している) */
+function assessEditItems(current) {
+  var list = [];
+  FITNESS_ITEMS.forEach(function (it) {
+    if (it === '握力') list.push('握力(右)', '握力(左)');
+    else list.push(it);
+  });
+  if (current && list.indexOf(current) < 0) list.unshift(current);
+  return list;
+}
+function assessEditHost() {
+  var host = document.getElementById('picker');
+  if (!host) {
+    host = document.createElement('div');
+    host.id = 'picker';
+    document.body.appendChild(host);
+  }
+  return host;
+}
+/** 評価記録を直す小窓 */
+function renderAssessEditModal() {
+  var e = S.assessEdit;
+  if (!e) return;
+  var user = userById(e.userId);
+  var fitness = e.type === '体力測定';
+  var oldest = oneYearBefore(S.today);
+  var min = e.origDate && e.origDate < oldest ? e.origDate : oldest;
+  var itemSelect = fitness
+    ? '<label class="record-edit-field"><span class="card-label">測定種目</span>' +
+      '<select class="form-select" id="assess-edit-item" onchange="Actions.assessEditField(\'item\', this.value)">' +
+      assessEditItems(e.item).map(function (it) {
+        return '<option value="' + esc(it) + '"' + (it === e.item ? ' selected' : '') + '>' + esc(it) + '</option>';
+      }).join('') + '</select></label>'
+    : '';
+  assessEditHost().innerHTML =
+    '<div class="modal-backdrop" onclick="Actions.assessEditCancel()">' +
+    '<div class="modal-sheet assess-edit-sheet" role="dialog" aria-modal="true" aria-labelledby="assess-edit-title" onclick="event.stopPropagation()">' +
+    '<div class="modal-head"><div><div class="eyebrow">' + esc(e.type) + ' の記録を直す</div>' +
+    '<div class="modal-title" id="assess-edit-title">' + esc(user ? user.name : '') + ' さま</div></div>' +
+    '<button class="modal-close" onclick="Actions.assessEditCancel()" aria-label="閉じる">×</button></div>' +
+    '<div class="assess-edit-before">直す前: ' + esc(dayLabel(e.origDate)) + ' · ' + esc(e.origItem || e.type) + ' ' + esc(e.origResult) + '</div>' +
+    '<label class="record-edit-field"><span class="card-label">測定日</span>' +
+    '<input class="select-plain" id="assess-edit-date" type="date" value="' + esc(e.date) + '" min="' + esc(min) + '" max="' + esc(S.today) + '"' +
+    ' onchange="Actions.assessEditField(\'date\', this.value)"></label>' +
+    itemSelect +
+    '<label class="record-edit-field"><span class="card-label">' + (fitness ? '測定値' : '点数') + ' <span class="required-tag">必須</span></span>' +
+    '<input class="note-area" id="assess-edit-result" maxlength="120" value="' + esc(e.result) + '" style="min-height:48px;"' +
+    ' oninput="Actions.assessEditField(\'result\', this.value)"></label>' +
+    '<label class="record-edit-field"><span class="card-label">所見(任意)</span>' +
+    '<textarea class="note-area" id="assess-edit-detail" maxlength="500" oninput="Actions.assessEditField(\'detail\', this.value)">' + esc(e.detail) + '</textarea></label>' +
+    '<div id="assess-edit-error" class="section-note" role="alert" style="color:var(--alert-text);min-height:18px;"></div>' +
+    '<div class="btn-row record-edit-actions">' +
+    '<button type="button" class="link-plain" onclick="Actions.assessEditCancel()">やめる</button>' +
+    '<button type="button" class="btn-outline danger-outline" id="assess-edit-remove" onclick="Actions.assessEditRemove()">この記録を取り消す</button>' +
+    '<button type="button" class="btn-primary" id="assess-edit-save" onclick="Actions.assessEditSave()">直した内容を保存</button>' +
+    '</div><small class="section-note">元の記録は「取り消し」として残り、直した人と日時も残ります。</small>' +
+    '</div></div>';
 }
 
 function monthLabel(m) {
@@ -7516,8 +7601,8 @@ function renderAssessment(app, renderId) {
     var recent = (res.assessments || []).filter(function (a) { return a.type === d.type; }).slice(0, 6);
     var recentHtml = recent.length
       ? recent.map(function (r) {
-          return '<div class="record-line assessment"><b>' + esc(r.item || r.type) + '</b><span>' + esc(r.result) + '</span>' +
-            '<small>' + dayLabel(r.date) + lateEntryMark(r) + (r.detail ? ' · ' + esc(r.detail) : '') + '</small></div>';
+          return '<div class="record-line assessment' + (canEditAssessment() ? ' has-edit' : '') + '"><b>' + esc(r.item || r.type) + '</b><span>' + esc(r.result) + '</span>' +
+            '<small>' + dayLabel(r.date) + lateEntryMark(r) + (r.detail ? ' · ' + esc(r.detail) : '') + '</small>' + assessEditBtn(r) + '</div>';
         }).join('')
       : '<div class="empty-note">この評価の記録はまだありません</div>';
 
@@ -7570,14 +7655,14 @@ function renderFitnessBatch(app, renderId) {
       return '<option value="' + esc(it) + '"' + (d.item === it ? ' selected' : '') + '>' + esc(it) + '</option>';
     }).join('');
     var grip = d.item === '握力';
+    // その日に記録済みの結果(方ごとに記録の一覧。「直す」ボタンを付けるため。2026-12-21)
     var saved = {};
     (today.assessments || []).forEach(function (a) {
       if (a.type !== '体力測定') return;
-      if (a.item === d.item) saved[a.userId] = a.result;
       // 握力は右・左を別々に保存している(「握力(右)」「握力(左)」)
-      else if (grip && /^握力\((右|左)\)$/.test(a.item)) {
-        saved[a.userId] = (saved[a.userId] ? saved[a.userId] + ' ' : '') + a.item.slice(3, 4) + ' ' + a.result;
-      }
+      var label = a.item === d.item ? '' : grip && /^握力\((右|左)\)$/.test(a.item) ? a.item.slice(3, 4) + ' ' : null;
+      if (label === null) return;
+      (saved[a.userId] = saved[a.userId] || []).push({ rec: a, text: label + a.result });
     });
     var rows = activeUsers().map(function (u) {
       var entry = d.entries[u.id] || { result: '', detail: '' };
@@ -7591,7 +7676,8 @@ function renderFitnessBatch(app, renderId) {
         '<div class="assessment-person">' + avatarHtml(u, 'avatar-xs') + '<span><b>' + esc(u.name) + '</b><small>' + esc(u.kana || u.careLevel) + '</small></span></div>' +
         valueHtml +
         '<label><span>所見（任意）</span><input maxlength="500" value="' + esc(entry.detail) + '" placeholder="前回より短縮" oninput="Actions.assessBatchInput(\'' + esc(u.id) + '\',\'detail\',this.value)"></label>' +
-        (prior ? '<div class="assessment-saved">' + (pastDay ? 'この日に記録済み: ' : '本日記録済み: ') + esc(prior) + '</div>' : '') +
+        (prior ? '<div class="assessment-saved">' + (pastDay ? 'この日に記録済み: ' : '本日記録済み: ') +
+          prior.map(function (p) { return '<span class="assessment-saved-item">' + esc(p.text) + assessEditBtn(p.rec) + '</span>'; }).join(' ') + '</div>' : '') +
         '</div>';
     }).join('');
     app.innerHTML =
@@ -7971,14 +8057,14 @@ function renderUserDetail(app, userId, renderId) {
     var scores = assessments.filter(function (a) { return a.type === 'HDS-R' || a.type === 'MMSE'; });
     var assessmentHtml = fitness.length
       ? fitness.slice(0, 6).map(function (r) {
-          return '<div class="record-line assessment"><b>' + esc(r.item || r.type) + '</b><span>' + esc(r.result) + '</span>' +
-            '<small>' + dayLabel(r.date) + lateEntryMark(r) + (r.detail ? ' · ' + esc(r.detail) : '') + '</small></div>';
+          return '<div class="record-line assessment' + (canEditAssessment() ? ' has-edit' : '') + '"><b>' + esc(r.item || r.type) + '</b><span>' + esc(r.result) + '</span>' +
+            '<small>' + dayLabel(r.date) + lateEntryMark(r) + (r.detail ? ' · ' + esc(r.detail) : '') + '</small>' + assessEditBtn(r) + '</div>';
         }).join('')
       : '<div class="empty-note">体力測定の記録はまだありません</div>';
     var scoreListHtml = scores.length
       ? scores.slice(0, 6).map(function (r) {
-          return '<div class="record-line assessment"><b>' + esc(r.type) + '</b><span>' + esc(r.result) + '</span>' +
-            '<small>' + dayLabel(r.date) + lateEntryMark(r) + (r.detail ? ' · ' + esc(r.detail) : '') + '</small></div>';
+          return '<div class="record-line assessment' + (canEditAssessment() ? ' has-edit' : '') + '"><b>' + esc(r.type) + '</b><span>' + esc(r.result) + '</span>' +
+            '<small>' + dayLabel(r.date) + lateEntryMark(r) + (r.detail ? ' · ' + esc(r.detail) : '') + '</small>' + assessEditBtn(r) + '</div>';
         }).join('')
       : '<div class="empty-note">HDS-R・MMSEの記録はまだありません</div>';
     var scoreChart = scoreChartSvg(scores);
@@ -8425,7 +8511,9 @@ function renderAdminResults(app, renderId) {
     // 評価記録(体力測定は種目つき)。新しい日付順に表示する
     var assessmentsAll = (res.assessments || []).slice().reverse();
     var assessmentRows = assessmentsAll.map(function (a) {
-      return '<tr><td>' + dayLabel(a.date) + '</td><td>' + esc(a.type) + '</td>' +
+      // 「直す」は左端に置く(スマホの幅では表を横に動かさないと右端が見えないため)
+      return '<tr>' + (canEditAssessment() ? '<td class="assess-edit-cell">' + assessEditBtn(a) + '</td>' : '') +
+        '<td>' + dayLabel(a.date) + '</td><td>' + esc(a.type) + '</td>' +
         '<td>' + esc(a.item || '—') + '</td><td style="font-weight:700;">' + esc(a.result) + '</td>' +
         '<td>' + esc(a.detail || '') + '</td></tr>';
     }).join('');
@@ -8461,6 +8549,7 @@ function renderAdminResults(app, renderId) {
       '<div class="panel"><div class="panel-title">評価記録(体力測定・HDS-R・MMSE) <span class="sub">全期間</span>' +
       '<button class="btn-csv" style="float:right;" onclick="Actions.exportAssessmentCsv()">評価CSV出力</button></div>' +
       '<div style="overflow-x:auto;"><table class="gen-table"><thead><tr>' +
+      (canEditAssessment() ? '<th class="assess-edit-cell">直す</th>' : '') +
       '<th>日付</th><th>種別</th><th>種目</th><th>結果</th><th>詳細</th>' +
       '</tr></thead><tbody>' + assessmentRows + '</tbody></table></div>' +
       (assessmentsAll.length === 0 ? '<div class="empty-note">評価記録はまだありません</div>' : '') +
@@ -11117,6 +11206,68 @@ var Actions = {
     var el = document.getElementById('picker');
     if (el) el.innerHTML = '';
   },
+  /** 評価記録(体力測定・HDS-R・MMSE)を直す小窓を開く(2026-12-21) */
+  assessEditOpen: function (id) {
+    var r = S.assessEditRecs[id];
+    if (!r) return;
+    S.assessEdit = {
+      id: r.id, userId: r.userId, type: r.type, date: r.date, item: r.item || '', result: r.result || '', detail: r.detail || '',
+      origDate: r.date, origItem: r.item || '', origResult: r.result || '',
+    };
+    renderAssessEditModal();
+    var input = document.getElementById('assess-edit-result');
+    if (input && input.focus) input.focus();
+  },
+  assessEditField: function (key, value) {
+    if (!S.assessEdit) return;
+    S.assessEdit[key] = String(value == null ? '' : value).slice(0, key === 'detail' ? 500 : key === 'result' ? 120 : 40);
+    // 日付の欄を空にしたときは、元の測定日のまま
+    if (key === 'date' && !S.assessEdit.date) S.assessEdit.date = S.assessEdit.origDate;
+  },
+  assessEditCancel: function () {
+    S.assessEdit = null;
+    Actions.closePicker();
+  },
+  assessEditSave: function () { Actions.assessEditSend(false); },
+  assessEditRemove: function () {
+    if (!window.confirm('この記録を取り消しますか？(元の記録は「取り消し」として残ります)')) return;
+    Actions.assessEditSend(true);
+  },
+  assessEditSend: function (remove) {
+    var e = S.assessEdit;
+    if (!e) return;
+    var err = document.getElementById('assess-edit-error');
+    if (!remove && !String(e.result || '').trim()) {
+      if (err) err.textContent = (e.type === '体力測定' ? '測定値' : '点数') + 'を入力してください';
+      return;
+    }
+    if (!remove && e.date !== e.origDate && !recordDateValue(e.date)) {
+      if (err) err.textContent = '測定日を選んでください';
+      return;
+    }
+    var buttons = ['assess-edit-save', 'assess-edit-remove'];
+    buttons.forEach(function (id) { var b = document.getElementById(id); if (b) b.disabled = true; });
+    rpc('apiEditAssessment', {
+      userId: e.userId, recordId: e.id, date: e.date, item: e.item,
+      result: String(e.result || '').trim(), detail: String(e.detail || '').trim(), remove: !!remove,
+    }).then(function (res) {
+      S.assessEdit = null;
+      S.lastSaved = null;
+      S.todayStatusCache = null;
+      if (res.removed) delete S.assessEditRecs[res.removed];
+      var message = res.unchanged ? '変更はありませんでした' : remove ? '記録を取り消しました' : '記録を直しました';
+      assessEditHost().innerHTML = '<div class="modal-backdrop" onclick="Actions.closePicker();render()"><div class="modal-sheet" role="dialog" aria-modal="true" onclick="event.stopPropagation()">' +
+        '<div class="toast-success" role="status"><span class="check-circle">✓</span><span>' + esc(message) + '</span></div>' +
+        '<button class="btn-primary" id="assess-edit-done" onclick="Actions.closePicker();render()">閉じる</button></div></div>';
+      render();
+    }).catch(function (x) {
+      var message = (x && x.message) || '保存できませんでした';
+      if (err) err.textContent = message;
+      buttons.forEach(function (id) { var b = document.getElementById(id); if (b) b.disabled = false; });
+      // 別の端末で先に直された・取り消されたときは、記録を読み直す
+      if (/ほかの端末/.test(message)) { S.todayStatusCache = null; clearRpcCache(); }
+    });
+  },
   /** 対応開始: 利用者を選び、記録メニュー(ハブ)を開く */
   startSession: function (userId) {
     S.currentUserId = userId;
@@ -13497,7 +13648,7 @@ function mockCogMenu(db) {
       var me = mockMe();
       var photos = db.photos || {};
       db.users.forEach(function (x) { x.hasPhoto = !!photos[x.id]; });
-      return { apiVersion: 8, me: me ? { id: me.id, name: me.name, role: me.role, jobTitle: me.jobTitle } : null, capabilities: ['checkout', 'cognitive', 'cognitiveMetrics', 'assessments', 'batchExercise', 'batchAssessment', 'communicationBook', 'staffLogin', 'userPhotos', 'cognitiveMenu', 'careDashboard', 'handoffs', 'templates', 'goalProgress', 'monthlyIndividual', 'exerciseSlots4', 'notebookEntries', 'notebookBatchPrint', 'exerciseMaster', 'gripSides', 'vitalsAll', 'cancelCheckin', 'dayResults', 'cognitiveSet'], users: sortUsersKana(db.users), exercises: db.exercises, cognitiveMenu: mockCogMenu(db), templates: (db.templates || []).filter(function (t) { return t.active !== false; }), notebookPhrases: mockUsedPhrases(db), today: todayStr(), staff: me ? me.name : 'プレビュー', role: me ? me.role : 'staff', todayCheckins: fns.apiGetTodayCheckins() };
+      return { apiVersion: 8, me: me ? { id: me.id, name: me.name, role: me.role, jobTitle: me.jobTitle } : null, capabilities: ['checkout', 'cognitive', 'cognitiveMetrics', 'assessments', 'batchExercise', 'batchAssessment', 'communicationBook', 'staffLogin', 'userPhotos', 'cognitiveMenu', 'careDashboard', 'handoffs', 'templates', 'goalProgress', 'monthlyIndividual', 'exerciseSlots4', 'notebookEntries', 'notebookBatchPrint', 'exerciseMaster', 'gripSides', 'vitalsAll', 'cancelCheckin', 'dayResults', 'cognitiveSet', 'assessmentEdit'], users: sortUsersKana(db.users), exercises: db.exercises, cognitiveMenu: mockCogMenu(db), templates: (db.templates || []).filter(function (t) { return t.active !== false; }), notebookPhrases: mockUsedPhrases(db), today: todayStr(), staff: me ? me.name : 'プレビュー', role: me ? me.role : 'staff', todayCheckins: fns.apiGetTodayCheckins() };
     },
     apiAdminSaveCognitiveMenu: function (p) {
       var db = load();
@@ -13975,6 +14126,26 @@ function mockCogMenu(db) {
     apiGetAssessmentsOn: function (date) {
       var d = mockRecordDate(date);
       return { date: d, assessments: load().assessments.filter(function (a) { return a.date === d; }) };
+    },
+    // 評価記録をあとから直す(Code.gs apiEditAssessment_ と同じ決まり。プレビューでは元の記録を消す)
+    apiEditAssessment: function (p) {
+      var db = load();
+      var old = db.assessments.filter(function (a) { return a.id === p.recordId && a.userId === p.userId; })[0];
+      if (!old) throw new Error('この記録は、ほかの端末で直されたか取り消されています。画面を読み込み直してください。');
+      if (p.remove) { db.assessments.splice(db.assessments.indexOf(old), 1); save(db); return { removed: old.id, record: null }; }
+      var dateText = String(p.date || '').trim();
+      var date = !dateText || dateText === old.date ? old.date : mockRecordDate(dateText);
+      var item = old.type === '体力測定' ? String(p.item == null ? old.item : p.item).trim().slice(0, 40) : old.item || '';
+      if (old.type === '体力測定' && !item) throw new Error('測定種目を選択してください。');
+      var result = String(p.result || '').trim().slice(0, 120);
+      if (!result) throw new Error('結果を入力してください。');
+      var detail = String(p.detail || '').trim().slice(0, 500);
+      if (date === old.date && item === (old.item || '') && result === old.result && detail === (old.detail || '')) return { removed: null, record: old, unchanged: true };
+      db.seq += 1;
+      var rec = { id: 'm' + db.seq, date: date, enteredAt: mockStamp(), userId: p.userId, type: old.type, item: item, result: result, detail: detail };
+      db.assessments.splice(db.assessments.indexOf(old), 1, rec);
+      save(db);
+      return { removed: old.id, record: rec };
     },
     apiGetCommunicationBook: function (userId, date) {
       var db = load();
