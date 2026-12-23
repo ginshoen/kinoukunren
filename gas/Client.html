@@ -3159,7 +3159,7 @@ function renderExerciseScan(app, renderId) {
 // ---------------------------------------------------------------- 機能訓練のまとめて入力(2026-12-17 現場要望)
 // 受付画面の各部の「受付済み」の下のボタン → その部の受付済みの方が一覧で出る → ホワイトボードを見ながら
 // 1人ずつ4コマを選び、チェックした方だけをまとめて保存する。すでに運動を記録した方は保存しない(上書きしない)。
-// 当初は写真をAIで読む案だったが、無料で運用するためやめた(外部への送信はない)。
+// ボードの写真から自動で入れることもできる(2026-12-23)。読み取りは端末の中だけで行い、外部への送信はない(BoardReader)。
 
 /** 受付済みの方のうち、その部の方(部の決め方は受付画面と同じ) */
 function bulkAttendees(part) {
@@ -3192,6 +3192,93 @@ function bulkBuildCards(part, records) {
     };
   });
 }
+/** 札の種目名と種目マスタの名前を比べるために、かっこ・空白の違いをならす */
+function bulkExerciseKey(name) {
+  return String(name || '').replace(/[\s()（）・･]/g, '');
+}
+/**
+ * ボードから読んだ1行を、その方のカードに入れる。
+ * 氏名は、登録のない方の札を似た氏名の方と読むことがあるので、読み取りに自信があっても「実施した」は自動で付けない。
+ * 職員が札の写真を見て押す(nameSeen: 「この札の方を選ぶ」で職員が選んだときだけ、氏名は確かめ済み)。
+ */
+function bulkFillFromRow(c, row, nameSeen) {
+  var byName = {};
+  activeExercises().forEach(function (ex) { if (ex.id !== PREPARATION_EXERCISE_ID) byName[bulkExerciseKey(ex.name)] = ex.id; });
+  c.slots = row.slots.map(function (s) { return byName[bulkExerciseKey(s.name)] || ''; });
+  c.photo = { nameImg: row.nameImg, slots: row.slots.map(function (s) { return s.img; }) };
+  c.check = { name: !nameSeen, doubt: !nameSeen && !row.sure, slots: row.slots.map(function (s, j) { return !s.sure || !c.slots[j]; }) };
+  c.empty = row.slots.map(function (s) { return !!s.empty; });
+  c.touched = false;
+  c.checked = !bulkNeedsCheck(c);
+}
+function bulkNeedsCheck(c) {
+  return !!(c.check && (c.check.name || c.check.slots.some(Boolean)));
+}
+/** 読み取りに自信のないところがある方(とくに見てほしい方) */
+function bulkDoubtful(c) {
+  return !!(c.check && (c.check.doubt || c.check.slots.some(Boolean)));
+}
+/**
+ * 写真の読み取り結果を一覧に入れる。手で入れた方・記録済みの方は変えない。
+ * 返り値 { filled: 入れた人数, kept: 手で入れてあったのでそのままにした人数, rest: だれの札か決まらなかった行,
+ *   blurry: 氏名をほとんど読めなかった(ぼけた写真), otherPart: この部でない方の札のほうが多い(午前と午後の取り違え) }
+ */
+function bulkApplyBoard(cards, rows) {
+  var out = { filled: 0, kept: 0, rest: [] };
+  cards.forEach(function (c) { // 撮り直したとき: 前の写真で入れて、まだ手を付けていない方は入れ直す
+    if (c.photo && !c.touched) { c.slots = c.slots.map(function () { return ''; }); c.checked = false; }
+    if (c.photo && !c.touched || !c.slots.some(Boolean)) { c.photo = null; c.check = null; c.empty = null; }
+  });
+  rows.forEach(function (row) {
+    var c = row.userId ? cards.filter(function (x) { return x.userId === row.userId; })[0] : null;
+    if (!c) { out.rest.push(row); return; }
+    if (c.already) return;
+    if (c.slots.some(Boolean) || c.checked) { out.kept++; return; }
+    bulkFillFromRow(c, row, false);
+    out.filled++;
+  });
+  var sure = rows.filter(function (row) { return row.userId && row.sure; });
+  out.blurry = rows.length >= 3 && sure.length * 3 < rows.length;
+  out.otherPart = sure.filter(function (row) { return out.rest.indexOf(row) >= 0; }).length > sure.length / 2;
+  return out;
+}
+/** 写真のボタンと、読み取ったあとの知らせ */
+function bulkPhotoHtml(b) {
+  var p = b.photoResult;
+  var html = '<div class="card bulk-photo">' +
+    '<label class="btn-outline bulk-photo-btn">📷 ' + (p ? 'ボードを撮り直す' : 'ボードの写真から自動で入れる') +
+    '<input type="file" accept="image/*" onchange="Actions.bulkPhoto(this.files[0],this)" hidden></label>' +
+    '<small class="section-note">ボード全体が入るように、正面から撮ってください。写真はこの端末の中だけで読み取り、送信も保存もしません。</small>' +
+    (b.photoError ? '<div class="bulk-photo-error" role="alert">' + esc(b.photoError) + '</div>' : '');
+  if (p) {
+    var names = function (list) { return list.map(function (c) { var u = userById(c.userId); return esc(u ? u.name : '') + 'さん'; }).join('、'); };
+    var wait = b.cards.filter(function (c) { return !c.already && c.photo && !c.checked && bulkDoubtful(c); });
+    var none = b.cards.filter(function (c) { return !c.already && !c.photo && !c.checked && !c.slots.some(Boolean); });
+    var warn = function (text) { return '<span class="bulk-photo-check">' + text + '</span>'; };
+    html += '<div class="bulk-photo-done" role="status"><b>写真から' + p.filled + '名分を入れました</b>' +
+      '<span>札の写真と見比べて、氏名と運動が合っていれば「実施した」を押してください。押した方だけを保存します。</span>' +
+      (p.otherPart ? warn('この部の方ではない札が多いようです。午前と午後のボードを間違えていないか確かめてください。') : '') +
+      (p.noDate ? warn('撮った日が分からない写真です。今日のボードか確かめてください。') : '') +
+      (p.blurry ? warn('氏名をはっきり読めませんでした。写真がぼけていたら、撮り直してください。') : '') +
+      (p.kept ? '<span>先に手で入れてあった' + p.kept + '名は、そのままにしました。</span>' : '') +
+      (wait.length ? warn('とくに確かめてください: ' + names(wait)) : '') +
+      (none.length ? '<span>札が見つからなかった方: ' + names(none) + '</span>' : '') + '</div>';
+  }
+  html += '</div>';
+  if (p && p.rest.length) {
+    var free = b.cards.filter(function (c) { return !c.already && !c.slots.some(Boolean); });
+    html += '<div class="card bulk-rest"><span class="card-label">一覧に入れられなかった札</span>' +
+      '<small class="section-note">まだ受付していない方、アプリに登録のない方、氏名を読み取れなかった方の札です。だれの札か分かれば選んでください。</small>' +
+      p.rest.map(function (row, i) {
+        var u = row.userId && row.sure ? userById(row.userId) : null;
+        return '<div class="bulk-rest-row"><img src="' + esc(row.nameImg) + '" alt="ボードの氏名の札">' +
+          '<small>' + (u ? '<b>' + esc(u.name) + 'さん(この部の受付がありません)</b><br>' : '') + esc(row.slots.map(function (s) { return s.name || (s.empty ? '札なし' : '読めない札'); }).join('・')) + '</small>' +
+          '<select class="select-plain" aria-label="この札の方" onchange="Actions.bulkPhotoAssign(' + i + ', this.value)"><option value="">この札の方を選ぶ</option>' +
+          free.map(function (c) { var x = userById(c.userId); return '<option value="' + esc(c.userId) + '">' + esc(x ? x.name : '') + '</option>'; }).join('') + '</select></div>';
+      }).join('') + '</div>';
+  }
+  return html;
+}
 /** 「1つ上の方と同じ」で写す元(上にいる、まだ記録していない方で、運動を選んだ方) */
 function bulkPrevious(cards, userId) {
   var idx = -1;
@@ -3216,9 +3303,12 @@ function bulkCardHtml(c, cards) {
       return '<option value="' + esc(ex.id) + '"' + (id === ex.id ? ' selected' : '') + '>' +
         esc(ex.id === OTHER_EXERCISE_ID ? ex.name + '（内容を入力）' : ex.name) + '</option>';
     }).join('');
-    return '<label class="bulk-slot"><span class="slot-number">' + (j + 2) + '</span>' +
+    var ask = c.check && c.check.slots[j];
+    return '<label class="bulk-slot' + (c.photo ? ' bulk-slot--photo' : '') + (ask ? ' bulk-slot--ask' : '') + '"><span class="slot-number">' + (j + 2) + '</span>' +
       '<select class="select-plain" aria-label="' + esc(u ? u.name : '') + 'さんの運動' + (j + 1) + '"' +
-      ' onchange="Actions.bulkSlot(\'' + esc(c.userId) + '\',' + j + ', this.value)"><option value="">未実施</option>' + options + '</select></label>';
+      ' onchange="Actions.bulkSlot(\'' + esc(c.userId) + '\',' + j + ', this.value)"><option value="">未実施</option>' + options + '</select>' +
+      (c.photo ? '<img src="' + esc(c.photo.slots[j]) + '" alt="ボードの札">' : '') +
+      (ask ? '<small class="bulk-ask">' + (c.empty && c.empty[j] ? '札がないようです。確かめてください' : c.slots[j] ? '合っているか確かめてください' : '読めませんでした。選んでください') + '</small>' : '') + '</label>';
   }).join('');
   var otherHtml = c.slots.indexOf(OTHER_EXERCISE_ID) >= 0
     ? '<label class="exercise-other"><span class="card-label">「その他」の運動の内容 <span class="required-tag">必須</span></span>' +
@@ -3229,6 +3319,9 @@ function bulkCardHtml(c, cards) {
     '<div class="bulk-card-head">' +
     '<label class="bulk-check"><input type="checkbox"' + (c.checked ? ' checked' : '') +
     ' onchange="Actions.bulkCheck(\'' + esc(c.userId) + '\', this.checked)"><span>実施した</span></label>' + name + '</div>' +
+    (c.photo ? '<div class="bulk-photo-name"><img src="' + esc(c.photo.nameImg) + '" alt="ボードの氏名の札">' +
+      (c.check && c.check.doubt ? '<small class="bulk-ask">この方の札か、よく確かめてください</small>' : '') + '</div>' : '') +
+    (bulkNeedsCheck(c) ? '<small class="' + (bulkDoubtful(c) ? 'bulk-ask' : 'bulk-tap') + '">合っていれば「実施した」を押してください</small>' : '') +
     '<div class="bulk-slot bulk-slot--fixed"><span class="slot-number">1</span><span>準備運動<small>(自動で入ります)</small></span></div>' +
     slotHtml + otherHtml +
     (prev ? '<button type="button" class="link-plain bulk-copy" onclick="Actions.bulkCopy(\'' + esc(c.userId) + '\')">1つ上の方と同じにする</button>' : '') +
@@ -3249,6 +3342,8 @@ function renderBulkExercise(app) {
       '<span class="t-title" style="display:block;">読み込めませんでした</span><span class="t-sub">' + esc(b.message) + '</span></span></div>' +
       '<button class="btn-primary" style="flex:none;width:100%;" onclick="Actions.bulkOpen(\'' + b.dayPart + '\')">もう一度読み込む</button>' +
       '<button class="btn-outline" style="flex:none;width:100%;" onclick="Actions.bulkClose()">受付画面に戻る</button>';
+  } else if (b.reading) {
+    body = '<div class="bulk-wait" role="status"><div class="bulk-spinner" aria-hidden="true"></div><strong>写真を読み取っています…</strong><span>数秒かかります。このままお待ちください。</span></div>';
   } else if (b.status === 'done') {
     var saved = b.results.filter(function (r) { return r.status === 'saved'; });
     var notSaved = b.results.filter(function (r) { return r.status !== 'saved'; });
@@ -3268,6 +3363,7 @@ function renderBulkExercise(app) {
     body = '<div class="screen-intro compact-intro training-intro"><span class="eyebrow">ホワイトボードを見ながら</span><h1>まとめて入力</h1>' +
       '<p>実施した運動を選ぶと「実施した」にチェックが入ります。チェックした方だけを保存します。準備運動は自動で入ります。</p></div>' +
       (b.message ? '<div class="toast-error" role="alert"><span class="x-circle">!</span><span><span class="t-sub">' + esc(b.message) + '</span></span></div>' : '') +
+      (open && !b.saving ? bulkPhotoHtml(b) : '') +
       (b.cards.length ? b.cards.map(function (c) { return bulkCardHtml(c, b.cards); }).join('')
         : '<div class="empty-state"><strong>この部の受付済みの方はいません</strong><p>先に受付をしてください。</p></div>') +
       (open
@@ -3301,6 +3397,589 @@ function bulkNotice(toast) {
 function bulkCard(userId) {
   return S.bulk && S.bulk.cards ? S.bulk.cards.filter(function (c) { return c.userId === userId; })[0] : null;
 }
+
+// ---------------------------------------------------------------- ボードの写真の読み取り(2026-12-23 現場要望)
+// ホワイトボード「本日のプログラム」の写真から、だれがどの運動をしたかを読み取る。
+// 無料・外部への送信なし: 写真はこの端末の中だけで処理し、サーバーにも外のサービスにも送らず、保存もしない。
+// しくみ: ①表の太い線を探して、ボードの傾きを直す ②項目の札は決まった20種類の印刷なので、見本の画像と見比べる
+//         ③氏名の札は、登録してある方の氏名をこの端末の字で描いた画像と見比べる(文字を読むのではなく、一番似ている方を選ぶ)。
+// 迷ったところは sure:false にして、職員に確かめてもらう。ボードの線の引き方・札のデザインを変えたら、
+// BOARD_LINES_X と BOARD_CARD_SHEET(見本)の作り直しが必要。
+var BOARD_CARD_NAMES = ['足浴', 'ペダル運動', 'ボール運動', 'タオル運動', '歩行練習', 'マッサージ機', '体力測定', '棒体操', 'バランス練習', 'ストレッチ', 'ステップ運動', '手先の運動', '介護整体', 'トレーニングパチンコ', 'ロープ運動（肩・腕運動）', '筋力トレーニング', '棒踏み体操', '脳トレ', '口腔体操', '準備運動'];
+// 札の見本(横5×縦4に並べた白黒の画像。利用者の情報は入っていない)。base64 の + と / は、連続した / が
+// 注釈とまちがわれて消えないように - と _ に置き換えてある
+var BOARD_CARD_SHEET = '_9j_4AAQSkZJRgABAQAAAQABAAD_2wBDAAkGBwgHBgkIBwgKCgkLDRYPDQwMDRsUFRAWIB0iIiAdHx8kKDQsJCYxJx8fLT0tMTU3Ojo6Iys_RD84QzQ5Ojf_wAALCAEgAeABAREA_8QAGwAAAQUBAQAAAAAAAAAAAAAAAQACAwQFBgf_xABREAABAwMCAwQFBgoHBQgCAwABAgMEAAUREiEGMUETUWFxFCKRkrEVMkJSgdEHIyQzU3KTocHwNENUYnOCshY1Y6LxFzZEZHSDwuEmlCWE0v_aAAgBAQAAPwD0coaH9W37goaW_wBGj3RRIbx-bR7oofi8Y7NHuilhr9EjH6gpaWujTfuCkUNfoW_cFAoaPNlv3BQLbR_qm_cFNU01j8037gphaZx-Zb9wVUuDDSYMghlsEIJBCB03rVO9KlgUtKe4eyh2bf1Ee6KHYtH-qb90U1UdjH5lv3BUTceOTuy37gp_o0Y_1DXuCkYsbGOwbx3aRQ9Fi8uwQPsoORmEtLKWkghJOR5VOllrH5pG439Ub0jGY_Qte4KHo7GPzLfuCmqjsBJ_Et-4KY0yxj801z-oKk7BgZ_Ete4KQYY_RNe4KBZYz-aa9wUCzH_RNe4KRYY6NN-6KHZsfoke6KgnhpEKQpLaApLZIOkU5LEcbhlof5BSLbP6Fo_5BQLbWd2m8fqCiluPjBYa9wVC8wwo7MNY7tAopjRwBmOz7gp_YRv7O17gpdjH5ejte4KAYj8_R2fcFFTEcj-jte4KZ6NH_s7XuCh6LH1D8na9wVYpedHP2-dL7BSJHcPZRyn6qfZSykfRHsoZSPop9gpBSfqj2UQpP1U-yl6n1E-wUdDSubaN_wC6KeaVMJrJ4hv8Ph-K1InB8tuudmnskajnGeWR3Vif9oln_s11-2Gfvrb4d4hgcQtPOW8vAMrCFh5vQQSM99VGuMbWVz25IkxHoSVLcakNFJKQcAjzOMDnvTn-LIjNgj3tcOeIbywCeyGW0k41K35d2OdbcWSzLjNyIziXWXEhSFpOQod9S0FJ2qvNRqhyE97SvgaujkPIUs8_DnQSQQFAgg8iDnNRKmRky0xFSGhJWnWlkrGtSe8DqNjUDN3t784wWJbbkkBRKEnPzThQzyyCdxzq32qAop1o1AZKdQyB34pa0rRqQoKB5FJyDVMz4bKHluy46EsKCXlKcADZPIK7j51AOIbITgXi3nyko--rap8NDaHFTIyULTqQpTyQFDvG-4piLtbVsOPouERTLaghxxLySlKjyBOdjVp7Ho7x_wCGr4VJkgDeo1vJSFanUAJ3VlQGnz7qaxIbkIUph5DiUqKCUKCgFDYjzFOXnSaYgUVHeieQPfVR64QmG1uvTI6G0L7Na1OpASr6pOdj4VV_2hsur_fFv_8A2kffVh65QGQlT06K2lSQpJU8kZB5Eb8qai82tyMZCLjFUwlzsi4l0FIX9XPf4VLPGbdKz-jVUpyEjyqu3MjOyHY7chpb7OO0aSsFSM8sjmOdT86Y64hpBW6tCEDmpagkD7TQJyAUnIPIg86IO2KI3qB2ZGaDpdksoDOO1KnAOzzy1d321U-X7ODj5Xt__wC0j76sm5QQyh5U2MGlglCy8kJUPA53qJq92p5EhbNyhrRGSFPqS8khsHqo9BVxtxDraXG1BaFpCkqByCCMgipQeWawpvFUFm33mVGS4-u0q0PtEaMqzjAJ5-dQ2vjjh-4mK0i4NIlSNIEchRUFn6OcYznar_El_hcPQPSZpKlKOGmEH13Vdw--qV04vtdoTE-VES4zslkPJaLBUpAzjCsHY-FG0cZWW8zkQoDz6n1gqCVsKSNhk7mphxJAN4lW0r0qjISXH1KSG9SgTozn52AdvA91ZVw_CHw_E9H9HlomB1wJWWVY7FP1lZG48q1GOKLNLhS5cGX6YiIgLdTHQpSgDywMDPX2VQjceWh92M32NxbElxLbTjkUhClE4HrZxQPH9mSX8sXTDCil1QhKIQR3nO32101umM3CHHmR9RZfbS4jUMHB3GR0q4qmmmmuV_CPCTJ4fQ8qW3ETDkIfLq0KWB0Gw35kVzsy98WRLrb4b3EFuDc5jt25C4wQ2lO-NWRkZx--tvgWC7BcuqnLtbZsiY52_wCSr1BKt8kp7skVUvSlM2t88etRZDUdxBiOw1FC5KtzpKRyHMb-PnWWz_tGYquIy42624ohdlLnqGMRjARnY46Yz18K7HgqXZ5FkQLClbcdtRC2nCSptZ3IJPP7K6DNIK9tNfGplwf3FD91YvFvEabLHbjRE9tdZQCYrAGdztqPhn2n7a5m5vXqyx_QOJ55lW64BI9OCNXozuQrQofSQcYI6jOO6ujaUOFeHHpBQqaVOqdS1BZwgFZyAgAnSjx35-NcaW2xeXpnE99m2i8OtdqEx29KUtY2bSojdQA5DbpknNdD-DWHINufuk5a3XJjxcaW8AXNONOonGcnH7hVaZhzjriBSQPUsmlRx3pFaf4PHW2uC7YXFoQk5QCogAqK1ADzNYd7fsEqTfVphzmbg3CU46lbfZtuhtYwvByFHOMKINcW9cZCJUt5ztFI9GSVp7NHzT5tYHPngeZre4-YZYYtbLKT2abUkpBSkhAB_UJGSeeUjyrO7ec9w3MZbdQIzb0ZtxpbYClKVugpwhJ885z08fSOGrncpjd8i3Ux1OwHOwC46ClKvUJPM1a4okXeKhqRbptsiRgNLqpwO6yQE4IrhEovRvXEiJUmzNFTTYuDj6VdkpJHq6eo-_lXYQJEXhbh1My6mOjtXAXXYaVKS4VbJVvufVAyaqu_hG4b07Snz5R1Vo8O8S2y_qfRbHXHFMAFetspxnOOflXNSkqXxJxoQo4FsSOfXRXRcD7cJWjWvBLCQCTzJJ_fXH3tPDklF-kwUS0S0JbffYU1ob1JcA1hKgQVEnnjlnvNcg8--JU8vBSmlIQHEhlsbHzawn7An7a3vwkw2WJ7TLSfVbt7Wn1EkJSDpAHqEjv-cBVVTlwkWNTLchAYRcY7XZONgEuEZSU4SnbvBGa9B4fulwuNsvrd0Wwt6G-uOFMI0pOAM8_GrnFF7dtEFr0SE9LmyT2cZtCCUlePpHoPjXmw9HtMe6yHuJ58e_IyqSw0kIDzhOwSSMqSCefmRtivQLGxe_8AY9lLk0G7ONa0vSU6ggk5AUMb4Tt51xXHU_iCJBctd0uNuliQjU4xGjELQgb6ifojIFdlww3fEsMuXSXCeiKjILKGGilSTgYyTz2rJlEq_CNOCSfVsisjNWvwZOpHBUFbiwBrcBUpX98gbmsu_wD-zs68XZvspjdyMJ5LyezKGnuzGdRzsojAweVcEi4PiamRpUWzD16Owb-b5dlp-3H-aug4oZYb4b4bRHbUEOQXVJQUJOnICydkE5OemBt051kQJM48NXKOzI7Nhq3oW624gYcQpQGE-qCDnG-VDnzr0Pgi4XVVxlWm5vMOohwo62y01oI1JGAe8gYrrLkiW5bn0W55tiWpH4p1xOpKD3keWa8cWi6u23it2Nc2JMYELnOIikIfOfoK6c_DbetNiRfLQ1ZWXJ9njtzGEKjvO24FKNhpCnMfO8a0OO7nCtDkV99puTxOiIEdqkENs5_rAk7as5093PpWuwri6BEix4cWLdWwwhRlTJOHFKUMkc-QzgVBwxxLfrxcHW3LPBRHjPlmW424Qts4OcAnfl0rhBLi2y_dpHhS3rczIEpmJKYIKuQUtXUhO-M58euatwuL89tp159xzTOIbwthAAzthOAoHxV6tdtwFcblLicQNtdlMkNKQlhqQpGlQOrKVKQMEfurFuyXrO3Hjvu24sx7giatqC6nTGUCQpGkq1E8th3VJNEqSmTcY8q29td2lNOwoC0IJChlJc1q55IzjfOK9P4biPQbHb4slIS8zHQhwA5woDcVrnnTTTDXJ8eQ7jeG4FmhR1iPJe1SZP0W0p3wfj44Ark7tab1FulsN7tSrxb7elTQcjo1l9rfSFJ6Ebeyug4Xn2du7IatnCk-3OyBoU-uPoSE89znltUPyTLu1y4kuV3irbSI64sRhzcFKUkhXcehB7ya5CJCt6uGB2nCt0XO7FWJyEq0asnCiM8h5dK9L4DbS1wpbh2XZLLWVjTpJVkgk-Owroge6hyNOUMpI8D8Kidjx33mJDrLa3mAeycUnKkZGDg-Ips-JHuER2JMaS6w6nStB6jw7j3Gszhu1P2C1uQxLXNCFKLCHCEBCeiM748TyydtqwJNmvXFsptfEaE2-2sqJbhsqCnFHlkq3x_O3WukssFdntLcFuQ5KLKSELfOM9w25AbCsew2Sc23eJt2U0bncgtCuzVlCE4ISAe7-AFZfDPBs8tQk8RyQqNCOY8FtWUhWc6lEczn_r0qDiGHxDOvUy4C2uei6DB7OO8gvONBWrWAoFJBPTu9tc8ixKROdWuz8QdgtsJSkQGVKCuudtOPIZrc4ntdwutsgIYtd0dkohhCVvMsgj1jgLOQUnGNk-FZ9ttN2iSGo861ymoMdaJ0spbQpTgbBCUp0H1jknbnXZ8HF9-Nfrg_GejidLcdaQ8gpUUacA4NXuIbIq7TIUh99bkOGFOmClP59wDKd_3Y-81icOx5F2v3EEu42qVFhz2Wm-ylJwTgYI_jnyrobBaVWm0N25-R6YhonQp1A9VOdk9eXfVwxmQNo7OO7s0_dTFH0dl1caMhToSSlCcI1noM9K5Oy2e5qtN9mXFARdLshz8TqH4sYISnP2_CqnCnDV4kJty-I3izGt2DFhIVj1h9JZHXw-FUb83ept4uNyctMxuDIQIa0spQ68UoOdWhWxSTWDHtSEzZC3ol7LK0p7IJtKCrPXIPqj7K3-LrTPvEeIpmBc35PoTadaozacnJPrKz6p7wBtVS02m4wpbKZ9sltQILyZ8jDSStwpGlISEn1jnO2c866vhNh8WK9TJDLrJmy3n0IdSUq0nGMiujuL8iLb3H4cNUx9CAUsJWEFfgCa4h3hG58VyF3Hid1MF3s9EWPFwSz1BUeuD0z9ors5MKZ8iGHCuC25YaCES3UhaiR1Pie-uMvHDkm12mVBtdrkXWXcmSmVcVujtArUDjB6bdD512FvQ7GtURl1IL7UdCVICvpBIGM-Y51zvDVouXp14vF5bQ1OnJLLbCV6g02BgDPs-wZ61hcM8HXh-HFhcQvFi1xXCtEJpQ1OrznKiOmeXXyq1xRGvs-_uT41seESG0qHltaS68he6loSoYI3xg-P2cv8hA3AOm134Ruy06fkxrXqz3fNx44zW_ebTMudhtkePa7s6ppt0N9qwwlSATgBQOyeQxjpWTD4VvjTTVsetbzTMhCVS3R2SvxbZ1FIKd8k4ABO9dpwe3JlX6-Xh2DIhx5IZbjoko0rKUJ329lddJjMy4zkaQhLjLqChaFclJPMV5hd0wZsVFks3DF8xEW43pbX2KFknCu0Vvq3AOa1LNwKqclcrivS44tlLDMVpZ0xm04wAe_Ax9p5k1d_CRAaTwXITGjgrZDTbZSnUoICh6oPPFbb10btNgZnvtPuobaa1IZRqXuAOVc5-DjtVvXyaYzzTEmb2rPbIKSoeseR8xXNybBd3b01HmrfTNlRpbiFIdK-zOvUhIVnGNuWQN6ocSWS5TWWLrOgNwEyJKI7cVlgBek51OLx1J7_3Cu-4HgXG0Kk22fboyUMYDdwYSlHpCfo6gNyQOvt764Z6O6ria-EMPK_LV7otCZfU9T837OdUL3GW25DUI7qfylG6rKmJ1-sDv5fbXu6eZ8zUxNNJoUDTFVmXO7tW_ShaS44oZCQcbeP8APSlbbs1P1oDamnUbqQog-w_zzq9qz1og5O5qVFOIzThhQx4VXbVlpB_uj4U7Ue-hqpqlbbVGFkc6D8lEeO6-5nQ0grPkBmuca4pcSUuSDGKFbltsnUgZxz6n410uoK3qQYp1EEDlSdVmO9n9Gr4UgrLaT3pFDUfKgVb00rO-9Rdpk4rOl32FGWUqWpek4UpAyAe7nv8AZV2LMYktByO4laOWR31JqBNTg7__AHR50tQHKobgSbdJ8W1fCrAHqp8h8KQFI0OfOqyzheay5d8jxpC2UtuvLb_OdmBhH2k1diympTCXmDlCs42xjvBqbORyp7Y25U4DflTsUu-pknCQMA4HdQUM001GskcjTCSNxkHvFUptyYhae3UtS1DIQkZJp8C4tTUqDYcbWnBU24MEA8j3Vayc7bVInFHkcikrO25NOTUyuVA0OVKmGuT4vSxDkR5aSoyl-r2erCSB18DnA8az7TIEfiTs5I0qBLKOz3ysncq388Y8a7RKaeE45VIKdRRkKHnVdndhv9UU47DemaqQNLArJv14jW2M-hTS5DwaJ7BCCrORsD3fdXnLPETzao7kiMlxrV640ka09Ug9MfHnXqsR1LzDbqQQlxIUAegIqyk0dzRx30F7tOADmhQ_dQYVmOyf-Gn4CpOYpuKYvGNqz7wpSLXJW0lWrRglG5AJ3O3hmuZiNhKBLXgowTqCshAPzQAM749ma0bCy8zKlqyCyEp1JSSfXPnuMDn510LSUrQFpOUncbYqUc6dy603eo5m8GQP-Er4VaR8xJ_uj4UqFMUcVk3q5MW1CFyHAgK3zgHbYZ3PeRXMvoTIlSJEVsqQtRWCZTaSok7jZRA8_wB1admucSIhmDrKXSoqWklCgCpQzulR6nz3zXTpTTgKFEUjyPkafk4G_SgVGhnNBSc1EU8xXKcWvx4xTKVlRQQwsaynO5zpxzIBOelScGdlJEmWws5yWigq1EgH52eo8vGuoSk5qVKaJBxSxmikVKk5Qk-ANA0KaTUbyl6FFsArx6oPImuD4sfdnSMIfQkRWFKCkoBySrSQd_Lb7aqWuM_H4hiqffS7pXn1sAlQT1xnfcb8zXorPrtoUUFJKQdJ5ipCNtqQ8KIp6fnDwNVo_wCaA7iR-80VnpUeN6eE4pj5eGjsUIVkkKKjgJGOdecTnJzLEmbfwlfa-swqNqHrHCQo7YxjkCQd-tMMJd1bccZbZUwhn0pkqBBKRkDHiSk8-legW0pMGMUfNLKCPdFXE1IDt_GmlRNFIycd-1Ni_wBFaHcgCpKB61GRse-mIVtvy615wmU7MuzioqW2VOhRwPUSlHPG3XH2070tbYD7JSytCcpLe2MdT3_xr0C2OqehNPLQELcSFKA2BPfv386tjAodaVRy_wCiP_4SvhVhtf4tH6o-FHUO-mlVMNUJkNLkkPleNICikpBzpydj0ryuWqVcJ9xlNMoHZ6nnQlIwhIONtvKux4M1XO0JZcCG_RVLbCgjJUlX8RXZo2A-NOptGieR8qI3APhSNDFKgBhQOK4biOzRXJrTb8l9wJUUlQOkIKjqA3zknrjvFWbdbGIbFkLDjw1TFsvAr2J9ZX2bpTyxkV2CakFEUMb5p6ADTWTlhs96B8KOaaTSFAjNYkjh6Ot1xba9AWoqKdAIyTnw606JYozElMlf4x1G6CU40nv5861gfGjmlmiD305Ku-q7RxrH99X79_40486aRg5FHV31DKZalR3GJCAtpxJStBONQ7tqq_JULTp7JWnlp7VePZmjEtUKElQiR0thQIPM5BOSN-mSdqnZQltIQ2AlCRhKRsAKl1YpyV0edPQDqST31FGP5M35H4mnk5paqao-ymI3zy-2uZk8GRnX1KRKcQ0TlLRSFBPh41Nb-E4saQlx59yShI2bcSNOeh8a6NO1ImkFUdVRSd4r469mr4Gp2_zLX6ifhSNGmmo3E5ODyOxqk1YrW2HwiCyA-js3dj66dtj7BViDb4kBJRDYQylXMIGP551bGwpE0KOaCjsfI0Un1E-Qp1KlSI3zWUixQ25cuVl0mUlQW2peUgq5lI6GoYPD8aIoLXIlSHA6l0LedJ9YZwcDbqfOtlNHOKIVSLlFC9xUTUhDcNBXqGhsasJJxgVVVerd1kEf-0v7qZ8tW0n-lD7ULH8Kd8tW7-2N-xX3URd7ef8AxrP2k_dTvlW3n_xjHv0RPhHlLY_aCnJmRVcpLB_9wU4SGDyfZPk4Pvp4dbPJxs-SxTgruI-w08BRBwOlUkPtIKi6vSTpVuD1SKaqfEzj0lr3qInwyP6Uz74pKnQ_7Uz74phmxP7Uz-0FL0yL_amP2g--nplxSMeksftE_fUfpLGsgPtftB99OEhnl2zXviiHms4DrZP64p6Xk9FpP-YVKh4Egahz5Zpkc4ZweilD_mNPJ6gUvs3oHfO1Ma5mpNPXFIjbrSxtQI76RwP-tLIHUe2g8UlhwZGShQ5-BqVogst4I-Ynr4UTjfl7abRFMWN_GpAKOD3Glg9QfZSIPcfZQKVfVPspBKiPmn2UxYOhWx-aenhTESGQ2gLeaSrSnKS4AeVPS-wdhIZ_ap--nh1k8nmj_wC4n76PaN_pG_fH30O0R-kR7wpinE52Wj3hQC0fpEe-Kd2iBt2iPfFNU4jOO0b98UA63-lb98UO1bJ_Ot--PvqRDre2HWyfBY--pQtWrnmn6z9tLWTR19-D9lAueA9lDtB3DPlQKweg9lQOKGR6o9lStrTkeon3RUgIP0U579IpilYB2HspiydCt-hoglI2JpajS1YHIeyllP1U-6KhcCNXzE579IqVPZafzTZ80Clho82W_cFDDWRhlv3BS0s5_Mte4KRDQ_qm_cFL8Xn82j3RTiEaSdCOR-iKrwln0Rg_8NPwFWNasc6Xaq76QdIpF00G14WTUpcz0FLWPqj2UipOPmJ9gphKM_MR7opp07-on3RULoBQr1U_NPQd1PQwyEJ_Etch9AU1QiB0NKTG7QjIQQnUR5c6yL1fbXawlIjolSFlSENshBysJ1aCr6KiOQPOrarhbGrN8ryGksxOyDqlLZ9ZKTjmMZzvWIePODsZM1kEf-WV_wD5ras1ytF7iqk2wtPtJWUFQb074BxuPEVL6Va_lA2_tIvpgQF9hka9PfirYZY_Qt-7TVtx20KUtttKUgqKiMAAczWYL5w6cEXK2kH_AMwnf99WIc-1TXVNQpUSQtIypLToUQO_Y1PNCGYb7rKQhxKCQocxUjDbamGyptskoHNA7qd2DGd47P7NP3UPR439lY_Zp-6kI0X-ysfs00TGif2Zj9mKYqNFIP5Mz-zFRtx4w_8ADM_sxU3o8b-zM_sx91Ix42P6Mz-zH3UOwj_2dn9mn7qRYY_QM_sx91ANNZGGmx_kFSg4JzRzRFGmknu2ppznBGKRNRLO9SI2Ip-dOcnAAyc1C7LjJZD6pLIaKdYWXBpKe_OeXjTg4haF6FpVpBCtKgcHHI1J02rIsV9i3t2amEhzRFkFguqxpcPenHT7xSsN8ZviZimGHWhFkqjq1kHUU9RjpWpvg7ViQ7_HnX242ltl1L0HTrWrGlee7r7a2RvtXMr47sbPpKX1S2nI7vZrbVHVq3JAIHccedWrXxbZroVhmSprS6lr8pQWypas4SM8ztTrZxPAmwJM91XocePIVHWqQsAahjr45qtd-N7HboSpDUxmasEAMRnUlZz136VYZ4u4fW0larxCRlIJSp4ZTkcjW4haVtFaVBSVIyCOoxUMD-hx_wDDT8KsHase53r0G-Wm19hr-UC4O0140aRnljfNZV04-s9vuTUIqcWe1U3Ic0KAYx1xj1t88q2LJxDa76XRapPblrGv1FJxnOOYHcajsl_j3iRPbjtrQ3EfLPbKUNLp70_z3U-x39m8P3FpplTXoMgsKK1g6yOo8NqdxDfG7G1DccjrfEuSiOnQoDSVdfGo77xJDssxiG-zMfkSEKW23GY7QkJODtmjY-IYl6elMxmpTLsUpDrchns1JKs4GM-FauaY58xXkasEHAFcFbim-fhOmTkYVHtLAZQr-_uNvtK_ZUcdpvh78JS42hAh3dPatpKdkO78u451D_NXUcSfLS4zSbGzBdUpR7dM3dJTjbHjmuZVF40DZ1Wjhnbc5SKu_g7vc69NTjIhwWGGXAhC4iClK1dfPbG_jVnirg-Pe3W5sR70G5tKSUymxuoD62OoHI_ZyqxxNxFH4XtSVyHfSJikaWG1Y1PK5aiByGefsFT8OC4SuHo6b6geluNKDyTsSDnn3HB3rFvfDHBtltzs6dao6WmhsnUrU4roketuTVH8FdjS1HfvrjLbS5hIjtoOQ01nkPMj2AV3Fy_3bJ_wz8RU0fPYN4GfUTy8hTylWfmq9lDNNC0lZSFpKhzAIyPMUSdqaQRudgaag08Gjmhz5DPlSVsMnYd55UG1JWApCkqSdwpJyDWHxY2lmP8AKD97udtjtAIWIQBByr5yhg-3urmkpuMq-R7dw9xVc5qEYdmSVrQpplHMAYHrKPd_946y83eVBmNQosLtXZEV1xh1ROguoGQhQA2yOueeKit_ELsq8RbYuCW1qgJkytSsKjqJ2QR41zkpzif_AG6hpSLWZRhOFtHaOBot6-auury2qb8Hrl4K5_bpiKhemyO1Ulay52gxsnO2jP21d_29tmnJgXgf_wBFX31ctfEjF49ITBhTg6y3rCJLPYhZ6AEnvqDhwSJE-Vd33Ljb0EqTLt8wgtpWAPWQo8kgd1ZMGUyLLxFcLZKlJbaSUInSvxiH0pzyScZIzoCueMVwkma49Z46TKK0swSwW1Ooa7MZ2SEk6lDYEn6Xq91dr-DCY469dmtZWgjtBqkBagTnmBzzndXhjpXWcWquI4dl_I6NcxSAlO-CEnZRHiAf415rCtlp_wCztm6T-39JbW6zGQy6Udo4pZ0ggc9_3Csrg-1R5V6RCvKpLTL63GW1tPFH49GMpPmDXqF34TdnCKmFfLjBbYYSwlDK8hQHIk5G9cNwxw6_dL5evR77PZRGdDXpTZ9d85Pzjnwre4UauELjS625y6ypzcaKCkyVkjWrSRkZ8aqcZG9fIAN9YjNvpuDKW5EMZU6kBRBA8M7Dv6VgRVrVcipxcpa1X2NlUxGl47K-eOhroOGrKeIeELnbxI9H7S6OK7TRqxgg8sisq5FyHAlXGHbuGZdujvdgHEMFS88hkbb9TWmxwrMvMdUaazYILbjaVNvQWgXQrIOMZG2M5r0iO12EJLWdXZtac9-E4plv_oMf_DT8KsdN68d4-jwm-NQ3HZkyCr8dMQ28dRUckhH1SE74rMuMmXdLs5MR-JDS-xSRPISl1QwnQojbluBt471vcLy769w9eItvQtc5Glta35etaVZ0q0pPzdiTnJG1Q2-2Wf8A7Pk3K5tLckNOPNxUodKda1K9UYHPcewVj8M2uIu-Ii35twRnHlRCtDhRofABAJHfyro_wjQbJb3LVHbkPh5js2lsJdKihgZ3x9bxrOvssTZ7DTjJMOI4zGih9l1LvYKCcqU4CBkdc1d_B7Nkx75Gjx2WwzOK1SgGHco0BWj11Eg557V6nTXPmK8jUd6TOXa5SbUWkzVIIZU6cJST18-7xrJ4I4ePD1nDLxCpbyu0kKBz63dnrgfxqrx1YZt3Va5NpCBMhyNQUtekJTsefmke2uqycE4Gccs9a4Scni3ilbkF2Mmx2wqKHlFWtx0ZwQO8H7Ae88q6-z2yLZre1ChI0MtDA6lR6knqTXM3y4cavXN-BZrZGjsJOEznFagpJ5EZ5HwwcGn8PcFJizvlW-y1XO6Z1BxzJQ2f7oPMjoTy6AV0F8lzIFrekW2AZ0hA9VgL0kjv8fIb1yNv4WufEE9Fz41WlSUbsW1s_i0Z-tj4ZJPU9KdaLNeOFeJkxLU0uVYZqipSVq_ox6nJ6j_mHiK7O5f7sk_4f8RUFwtrN3tHoUhx5ttxKCVMr0KGMEYNeecVcPxrfKh2qzXK6OXWa4AltcwlLaOqlYx9nka9MisejxGWe0W52bYRrWrKlYGMk9TXnDXEMTh7jziR2cxILLzraVPMt6g2QPpeef3V31ru0C7x_SLbKbkN8iUfRPcRzBrmuHVKXx7xTlailHZAAqJA26CulkXGHDkxo8mS22_KVpZbUd1nwqtcr43b7vAtrjCyuclfYvFQCNYGyD1yTj21jJ40W3wy3c5NuIlrl-i-iBRTqVn6JI32_fV3jC4Ro1tRHm_KjZkHIXbklS0FJBIyOXPHjvXnMh21u8RR2n0cRTLf2SlOMSSsuqXvghII9XlXpXCNwhSIqolttk2BHigBKJLRQDkn5uSc_wD3W-tKXEKQtIUlQIUlQyCO4isTh_h4WGbO9CfCbdIIW3EKM9kv6RCu7uFaV1FxVCUm0OR2pRIAXISVJA6nA6_uqlw_Y27M2844-uVNlL1yZTnznFfwA6Cn3piZIjH5Jfjxph9QSHWtZQg89Pce7pQsNsYslragx1KWlGSpxfzlqJyVHxJrR7TvUfbTVLJ5KPmd8VzC-GLnd3R_tLeVSIoVkQoiOyaV3aup8q3Z9piSrSbcGEBgJHZtJ9VIKd08umcVxrfBd0VEhl16Kl-HERGZQlR0qBz2pcOn1ueAB3cxWtwbw_ceH0ymJLsZ2MUeq4jUXHFDYE5-aAkAaRnvrp38mO4P-Gr4V5ZwrwvcrvZbXLYuKGBEWtUdh5jUlLvafOI67d_UDpUNh4Zu97hT2vlCOyhm4uLyWSF9uB89KhySdtq67ii-XO2R4tltrEibeJTOBIDWlI6KX3Z_cOZpttbh8B8NNenF1xbjv491lvXlxQ9uBjA8vGq3Aji7jeb9fVsutsSnAhnWnBKU55DyxXMzEzLw48p5iZ6XdbkDFYypAabayCokjAIyB3-qa0mbVEs8-4rv6bkqNFlsy2poUXA4eSdRxknfcfyX8PXR2y8CTprUZ9b0mY6IwDR3K8BKj3D4nasK5W_iCy8LuWiVb1vRpK0SEvMgqLK9tSFY67CtK0XLgm2Px5ke03REpjBC-yWcKxg7FWO-vUG3Q7B7UIUjW1q0rHrDKc4PjTbdvAj4_RJ-FWDyrhrnw8wxxnaHWo7jrUp-S9KUtJUn1kAaSeg54z31z_F3CEuGlgxYtuMZUpLLAYYX2iUEnAcPUd5rseFrA5ZmZfpUa2tvOJ0JVBbUMoAOx1b8zXM8L8KS7pZYL_yguKYzjhYZcZ1JQ5rB14PPbv7h0qC0cJ3C8ou0eRceyYTOWpYVG3ddAOHAegyeQrX4qgLErhyEmO_NnpfaU9N7AZWhBwdShywTnB86wuL4lyuYuc2HGu8eC2pS3xMkHS4dWNKGh0z5itPgm2XKBdYKbk3dHEqbDjD7comMEFHzVoPIjOMd_SvRsUx382ryNTk0KVcvxDxcxarozBZLThay7cFLz-TtADfb6RyMDy76oX_j30CFIcg2icVI0luRIjlLCgcbk5BwQfbWrYuKBdgUJtdxZdSx2mX2OzQsgD1UqJ6k7eFYP_aM96G7NNgcMdl0NPLTMQezWTgAjGf3Vbk8cvs3WdAasbzy4aStZTKbB0AZ16TvjG9dHYrom82iLcENFpMhGsIUrJG5HP7K0BypwqC6HFsk_qfxFZ97N6-S2UcPpi-kL0pUuQrHZpI-cByP87Gufc_B8y7bXVvznnL6tfbC4lRBDg5Adyf39emK6Th9V0VZ2PltttE4AhzQoHVjkTjYE9QKyLBAlMcWcTSJMVaI0txssrWn1XQAQcd9b0OBDt6HUQozUdLiytaWkhIKu_H2VxLsHimHxVe3rLCjhuetBTLkrGhCQOYHU-GNq17Bwo3BnG6XWUu5XZXOQ6PVb8EDp_OMVr3uTHgw_T34DkxUY6kIZaC1pJ2yM8vMVgW22XPiC8x71xCz6LHi7wreTkpP11-Ph5csb9bIccZjuuMtLecSklLSFBJWe7J29tcvwta7k_eJXEd9R2MyQjsmIwP5hruPjsP399dZnvyfOl1NO5Uc1GokioSrpXI8V8Wu22WYUDsu1SB2jjgzg4zgDyI9tY0Dju4tymxO7B5hTiUL0N6VAEgZBB8f3V6QSc-RqVNPFAjFJQ9Rf6p-FLnihQxQNZN1vtutSgmdICFq3CEpKlY78CrFuuUS5R-2gvpebzg6Tuk9xHQ1OHUKWUhYKhzAUCRTiQRuAfOnI3FPGx2yKQ8_30nTiO7-or4GordtCj4_RJ-FWd6FBROKgJ3zVS43QQ3kMobLryxnTnkKlt89E-P2qQUkKKVJJyUkdKsg7EZp45A0RSqN382vyNSZ3o52ppNeS_hF7d7ihCvRIjakEMIWJKdThI1IW4k8gOmRjbnXNXuTKmKmTbq3ofkIZKCtLhCzpGSgpOjcDO-fCur_AAch5263P0NZbbXBSGHUocLYXkbgOc9_44rO4tAirmwnb2qdPWpKpqFRloSFpIUnQEDTk8sk02bc485kXCTeHvlFQLYjSWVttstqyNOpCfWI28DXqHC1vctPD8GA64hxbDQSpSOR3J29ta4onaoLlvbZP-H_ABFTM_mW_wBQfCn0DUa9t6iUsJBUo4A5k1m3K9sw0ENo7V0YyM4AJ3x3lWOg_dUlpnrnMOOLbQjSrSMHfl1HMVoJ2IqVOMU6limqOEKPgfhRHOnGhQI7zXKcZ8SOWYtRYaEKlOp1ZXjCRnA-B9lebyXJU6S9JnBtbji9SlJKSCTgdKfaIXp16gQ2dS2xKSHFBvCdvWO_kDXtXXPealTTxSNJWyF_qn4UhyHlQoUFV51d7VHuHEFyfkyS4EPaexGUlISE53wc4B5DvrUhsFiPcZEP8T2gaYQpvcD1sAjbmEkDwqLsBFaSuM2UOtN6tQwVE-eeff0Ndg2nU2kqAyQCcU8DA2p1LnTZB_Jnv8NXwplu_oUYf8JPwq3TTTVcqpTGJKyVRXkNkDACkk7-3-FcddJ8tNw0TWEIeSgIWUL-cOY379-mOdaFhduD7a24DDDbZcJdeWeZPh19ldNGZdQCHnErJORpSR_E1YxgYpZxQJpjv5tflTidz50c0Dyrh77wlIlcQM3FGJKX56FvjAT2LKUacbnfn0rHvHAl3dsz6XZBluxAGbbEZVhKG9W6jqPMj-eQrp-FrDPschbDctKrStsLRGcyVsuEbhJ-rnP871zdy4evbvFt4kx4MtUd9aShxqf6KFDA676vLpWdfeGuIXoGg2y4rw4k4N19JHuYHt6V600nDSB1CQP3VKKVRXAZt8kf8M1Kx-Zb_VHwp2KRpih0qvIDaGluO40IGo5OOW9cepLa3kmUAo4CgVYwSrJVz8e7er_Dm90fSgBKQ0CtCOWTjHxO_nXUhHKngURSNMc_Nr_VPwopO4PfTjQoGvKvwiOrkcQrjqSAhHZoO25SBq9hJNcqtwoHbLSEqW7tkY0pTyAHSux_BrBfMtTy29CG1F3UrOVZTpxjpzznrivScbininjY040F_m1H-6fhQ6DypUqao1wHGIaYuLz8ZvsglBW-tbZ0uuZOE-OrODjoPCqVqvtxbsskSNK4jTQbZC2_nKKuYPM6QDy64qqi8SmnGVFSV6CSpC0J0uHxAHd18a9LgS0TYjUlkKCHU6gFDcVZzRpZqOUfyR__AAlfChA_ocf_AAk_AVZzjnSzmmmmlRHKvMOOH32r64tr5qldnjTndIT_AAIrpfwfOuOQH-03UVhYJGNjkD4Z-2utTSNNoE0x382rypE7nzog0s0s0CcViXO7ymJq48dtIDYSSpaSdeeg_noa0bZM9NhNSNGkryCMdQcHHsq3nalmjnejnFRy8mFIH_CV8KlZ_NI_VHwp9A001gcXth2HDaKVKC5SUlKeatjtvWPKfAOgtkEEFwKSD6nUDffPwrqLRFTDhMspabbUEjUEAAZ-zmfGtNA2okc6bSNROfMV-qfhRbOW0nwFSGhSqCREjSR-Ux2XdsfjGwrb7RVViyWqM920e3RW3MY1paGav4G5pijg09PKjmnZpKwW1fqn4UOlCkTTTXK3zhVV1mOPPTlaFL1IbUjIR5b1KOEoirRHgdopKULKnFoGC7se8nHOqi-BWVAFM10KBO5QDsf4-NdNb4iYUJmMlWoNJ0gkYzVmlSqKYcQpB_4SvhUkIYjMDubT8BU58aaeeRQJoEVzd14ZTOf19ujJdW6S43qIKgBgeGBitKy2hNrQoBwEqQlGlKcJATnGPsI9laY2oGgTQO9Md_Nq_nrTCfWPnRBo5paqrXKSqJCdkIbDnZJ1FJVjI671yt8jXJyQJUzsS2pJSlLayQhOM45b9fOprKmNGUwkQUKfDiWyv0gnB3woJI2Gx8jtXXA7Uc0gaOd6Du7Do721fCpGfzSP1R8KdSoYqldLYzc22kPqcSG160ltWDnGKgVZWe1LnavZLfZkZGCO_wA6vNNhAQkfRSBk-FWk8qINMpppi_mq8j8KiYfaSw3rdbB0jmoCpPSY_wDaGf2ifvoiQyeTzR8nB99O7RtXJxB8likFJPJST9oo7HqPbSx3VGQdVPTR9ntpAjvHtpKWns1eunZJ-kO6iBkDANLBzyNApPcfZTQdWdO_lvTHEkgZB9lFIOnkfZTtKu4-ylg9x9lLBxyNIihUM0_kMnH6JXXwpR5UdDDSTIaBCEgguDI2qT0pj-0NftB99ESGjydbP-cUu0bPJaD_AJhRC0kfPT7RTCfX51KTvzoUs-VIkdSPtNNKkjmpI_zConXmigpDrZUSMAKHeKaoL1E9k7z-oaHrDmhz3DS1HqlX2oP3UO0SOefYahmoTKiPRy92faoKdWM4z51BPiiZDbYMlAKSNSyBk4SR37c6UuE29IYfacZbebcStSykErA6cx7a0QtJxhQ9tEKzy3o5PdR38aW6kKHekj91TN7NoHckD91OPlQoUcbUDTBsupRvTgcGmqphpqjsR3ipsAjcA_ZTChv9E37gqN1trT-Za9wUmktgfmm_cFSgIHJtHuilkfVT7opEj6qfZSCh9UeyjlOd0J90UgG_0aPdFHSyebTfuCg40wWlnsWvmn6A7qIeUEgZPLvpdrk70HHPVO1QxUMshQaabRqOToSE5PjirPaDu_fS7QePtpdoO799LtAfoigVp-qPZQKk43Sn2UwFP1U-ymvFKWHFaQMIUc48KsJGwJAJ8aa8pJwCkH7KmQ4ABhKSPKiXU4OEgfZTe1A5JHspvaUQsnnR7Q_ZRSs9BRK-W1SIV349lR3BQTBfUAMhB6VCVHNDWe-mrcODvTWnFAczUocJ5mlrPhQ194Hspa_AeyjrOaWs0tZpq3ClKj3An91QE5WnrtU4WcUtZFIuE0e0IHM-2h2hpdoepNIuEcjTy6dFRlw99N1HvNV55zDe_UNWs-qPKm5qNwZTypIzp5U8HalmkSPtpinW0uJbU4gLXnSgqGVY54HM04nHMgeZpBQJwDv4UdWCASATyGd6KjlpeDn1D8KideaZSkvOttgjYrWE59tUJF_s0XJkXWE3jnl9J-Bq60-zJjIkMOocZcQFpcScpKe_NVWbrb1rjIbmMLVL1ej6F57XTz047qvjNHcnYE0snOMYqu7PhstuuPS2G0MqCHFKcACFHkCc7HwNVP8AaOyYz8sW_HIflKPvqZ67W1lttb1wiIQ4gLQpTyQFJPUb7ioG-IbMuI9LbucVUdlYQ46lzKUKPIE-NaEk_kjx_wCGr4VbGw-ysDiriOPYGGStpUmS-vS1GbOFL7z5D41b4evMW-21ubDV6qtloJ9ZtXVJ_ncVBfeIUWh9DKrdcJZWjXqishYG-MHcYNZc_jmJCnx4irbclreODhjBGwPqj6fPfHdVnh3jCLe5DjDUCc0UrWkLLepHqjPrKHzT_dNVJH4QYLU6PHFuuOl1KipSmdKk47kH53t2qWVx7aYkyCxIDrKJLRdW476pYG-kKTucnG2PCt23Xu23GC7NhzG3YzJIcdGQE4GTz8KrcP8AEUe92oXANmMgqUEodcTlQT9IeBp_DHEbN9tTc4tpjFa1I7JbwJGk4znbnWpcV_8A8dI25p_iKp3h5yPa5r7KtLrbDi0KxnBCSRWLwfxJDu9piJduTD1x7IekN5CV6-vq7fuqTiS5SoM-xsRloSiZN7F4KQCSnTnburY7RDaElxaUBSgkFRAyTyHnVOTfrRDfWxKucNl5s4W248ApJ8RRi360S5CI8W5xHnl_NbbdClHryFU7lN4kamuN22zQ5EZONDrszQpW2_q423zVyySLtIS6bxAjxFJI7MMv9pqHXJ6dKrxJV6Rf34c6I27BcBcjy2Ng2B9BYPM-P8OUzXEFucnz4geCRAQlUh5RAbQTn1SrlkY3rnRxDfJ05262iIhywx21JAfdSyHyNy5kgnA6Y7qucIPSp1mfvEx6TmUhZQ06sKSlAKtJGw6HHiAK6PO6fIVLjYeNYDvF9mQ8612kpamlltfZw3VgKBwRkJxWlZ7lFvEUS4KlrZ1qRlSCk5ScEYO9Xz5K9lYtx4kgW6WuK-iepxABJZhuOJ3GfnAYqlD4pNyky27XbZMhMZslQUktLK8ZCcKGBnkN8-GKpzOOPRpYYctbjWSkJ9IcKFYUkKyUhBx3c80rlx0qDFgurtS9cpGpKVPYCcqKRvp3zjPfvyq1a-MYE64-guOMsuFtsp9cnW6rOWwCkbjA594rpQdqgn_0N79Wm3aC9cIaGWLhJgqCkq7WMQFHblv03_dXG275QXxqm3Q-Ip82LCR2k4vrRgq5BsYG_j3Vp8XLfekNR0W6_OIaGrt7a8ltKsjcHJ3xisbhedrdanQLfxPLZUsthb8pLjXPBJGeldTeL09AnegR4SnpDkRx-Ooq9RxaOaNtwcb-wUyHxAqVeIdtENaHHIIlSCs4VHJ5JKcdaE6w3GTLdeZ4luMZDiypLLaEFKB3DO-K57h2Gudf7pMk3GVc4tvUhDLqgnU6tIUSAQOQydgRnIzWDxAu3i3RFW9qYAl6SwGp6QSxgJWUgHOACduvOo-FlNrt95eWgBxi0atTaUp1BR3ztufV5nPOqdgkvs3J5MIsJeWl0IW8kKCUBrUoZxnGM8iN67j8H9xuC46bXLTH7CPbGXmS2CFYXnAVk88d1XONm0yUw2eysr6kFSy3c3tGARgFOD51w9qbfY4iuPo9v4bUtLbf4tbw7BHi2TzJ61197uz7HBb3bOQY0t4mOn0Ml1tvOeWnODpz9tcQtViYn2tuJebr6IwlYfdAUksHG3ZjG2TnNdxwteLMw1N9Fu1ynaGjJWZgUShCRvpJAHXlXN39673Ph5m9TLg-0ufIS3AgR1lCEpJO6sbqOB_PKt9gTOFuIrZb1T35luuRLYTJVqWy4AOSu7cfyKz707YJny_IjRpjU1EdLrza2-zbWUuDCwDkFRPUjl51yDs19D89xztVILKQtOlI2Pm1gc-4eZra_CJHbjuQ4zKVBDVrQUjYhKQcY2TtnPPIFZubhJ4flMplrDCJMZksOJyVqVukpyAU4xv316Fw1PuUlm_sXWS3IVCfMdDiGg2DhO-w8a6e7KnN26Qu1tNOzEoy026rCVHxrheGoz7XHkhu_ETLsIiXxICvUZBx6qU48efsHWqvo1xTxhe3eEUNxnoak-kRXHMtS9Wd8bBJ8M-RFDj6Chd0jyJMSOqU7FQXiIT76dQyMBSSBjbGDv7a5viATbXeQhyaEYtiewDGpnsmiNkYKsjrkZPOuh_BVOIkCMqYopEYqbjB_IKsgnCNXPHgK5V6zzHJyW4sZJaUHlN-lIbQ4oZOrUCSArnpyc1dkWdQPo1hYfafbjluY9KktJS8CkeqjcjO3MH2V0d_dnSvwdsJtFvXBhNgolocI19mgcwRzBUME8zt0qhe7RaVcLWNaIxcvk-My0zhw4CUjKlFPLAHxqlwDZ7Vcp6It7jKUZjJdhrDikatKiFJ25nbP2V7HcgEW10J5YSB7RVS-NuP2ie0yhTjrkZxKEjmolJAFYVl4Yt7lltBulsaE6I03lRThaVp7yOfLrmjxnDucl-zSrTFbkuw5ZdUhbgQPm4BJPTyqO38PTZs5m48Ty0SnWFamIjIIYZV34Pzj4mtmTY7RKfXIk2yI884crccZSpSj4k0YtltUSQh-LbYjLqPmrbZSlQ6HBA7qynRxqXF9k7Yw3rOgKQ4Tpztn7KvWUcRJkr-W3LcpjR6giIWDqz11dMVmyWuLbu85HWqLZ4WopU6wvtXlp_unknP2Gti2WO32u1m3x4yVsKBLiXAFF0nmVZ5k1gyIt54mUIUqIqz2RBAcZKgXpAHJO2yU7V08hpEa1PNsoShtthSUJSMAAJwAKk-mKl7vOuN4enXW1szWhw7cZAVcH3UuIWhAUFLyMBRB-2n8NWd2fw4pmcZ9vcVOfeKW3C04MqOAT3b1dTwjGQtKjdr0rSQcKnqI-FXL3eJUAtsW-3SZsp4HswgYaSe9a-QFZabYu1cL3AzVyJE6UVPyVxNQWt1RGAnG-AcDyzXATos16TGVNS-1IQG2pAebdUoaEadRIQQcnqCedaN5t0iVFsogxpD62IqWvxcd0-qHCc7oHd4HwqxYYryptsQuNJQ4ZcfQlxlQwwwhYK1HGBlajtzr0wcqhm_0R39X-IqpfoE-5xWY8C5KgNqP5QptvLikY5JV9E1kyOCojDUJdhcNvnQ1erI3UXEk-sHPrZ3_wCla9_j3CTbFsWt9liQ56hddSTpQdiU4-ljlmnWO2sWe1x4EbJbZRpBPNR5knxJzT7wbmYZFn9FEkqA1Sc6Up6nbmfCq3D9lRakPPPPqlT5KtcmUsYKz3AdEjoKi4gtdzuriI8a6-h29ScPpaa_Gr8AvoCP5NXrdbY1qtyYVtbS022k6Arf1u89-_OuOlcG3dSXVGXElrkKU66la3WQhxfzinQcEcuY6VJZuFbpAYeYUiClKoqmQoS31aiQBunYAc9wNulUkfg_uiFO9nPiNCUvS8W-0JbbUMK0knc4zz7-ddPw7aZkOdcZs1qOylxhqOw0y4VhLbaSASSBue6rN8tFumMLmS7Q1cZDTOG0KSNagN9IJ-2uV4e4VhzbxcZNx4bEOCpDYixpAHqqHziADXRSo7XDNrdPD1l7Z11wfiGNhqIwFKyeQ64rBe4duDfAt2YdSJF1nO-kvJb3yrUDpHfgA1pWyXcby5IhzLW9CtaoQZPpCAHFOHY6Tnlisy38L3aGuM5PkM3Bi0oUbfFQSjtFcxqJG37-Q6Vetttu92vsa88QoZitxAfRYbatRQT9JR7_AP65VkXmHfJlznXJy2viK-kRVMx3EKeLaFZCsKBBCiOXlWQxYXEzn3F2a-lpSU9mlMVkKB65yMewDxrZ4rsdzvEeKli2znH0Q0J7V5bGxySQskZ1DO-nAqrbrBdoctn0u2PegwVomuNNKbWp9YGEpTpABI3JB9u9dLwzEls2W8Sp8dcZ6dKdkdk585KTjGa7F9zsmHHOzcc0JKtDYypWOgHfXFcHxps-83Hia5R1RjLSGY7CgQpLYxuc-QHtNP4YSscccWLUhQSpxrBIODz5Vi_hEhTZvEC0RYE-UfkzDJjLUlLbms4UrcA4HTxFZF6jTJdyjItzF6mOttpbmR1NlAbUlIGEOEEAZzzzWp-DsOwbhNVc490TMCFFLTkc6G0Df555qPLas99drkcRyZS-Fpq7a6wSEG3q19udyo78ufX7Kw7VbHm46EyLVIKwo5CrMXTjP1iR8Nq9KuL7Ev8AB7c27bbZUNpDC2m4zjJQobg7J323-NY8Pg-c5bWLu1d32paYKEtNrYCuybDRCmwPE9ee56mo-F-DJlyslukybpIilhRXGZDASuOdfrYJ33A69cV6PdBi2uAkndAz3-sKed6ZisriG8os7EZamFPrkyUR0NoVgkq6_ZWNPvF0lXyRZrYlMZ-LhwqWtP45BGyhkH1QeaeZ6EVJxJxNKtapBhJtTzTDZUvtpwQ5qGcpDY3JqThe-v3BKV3GdaSuQhK2Y0ReXEbZIVk7nHsxVr5WuDHEQgSbapUJ8ZjS2CVYIGSHO7-edXkXWGu7qtaXcy0tB1SAPmpJxue_wrKVcOLNZCLBAIzsTcMbeyrPC16k3mPMVLitxnY0lUdSG3CsZSBnf7a3ABVa6HFrln_gq-FSZGrFUr_cTa7RIlobDjqAEtIPJS1EJSD4ZIrnuKL5d7F8msIkR3XX2VdotcfYrTjUfnDA3GB4VBwvxJdrpeERpLjBZ7NS1dnHxywMatRwcnu6VucQXj0ax3GVbX2nJEX1DjDmheQMEd-_KuMa41uiwGpEyFFUhWrW7EcUp711J0FKc6T6vLn41qPcS3Jy0My2Z1qZfXCW-uOclacHIWkHcgpBGCNqoWDiy83K9NQzJQG-1WClTSBqSlGrGw2PLeqkLjm9OyHw64l5KWVqbQ02lO_ZlWo5G-MZ5jl15V0bXEc2Vwy9PaS61KtgaclodSnEgaApY25ZScjkQcV1yFJWhK0HKVAEHwPKo539Ec8h8RVlA9RP6opVG5mgjlTVn1q5i7TZYuTzQecaKAOyShXPPzSO_fnkV0bSnA2ntD6-kasd_WnJUe-pEnNOo4oq_Nr_AFT8KA-aPIUMY2oK5b1EnkaaDjuFYku-KyTG7JLYOApzcq8cd1W7ZdPS1Fp1CW3AnUMdRnB2PIjurQ-FTIAwNqdSqG4f7vkdPU_iK0leqmqzh9enfRA3qN3cY6VQu90j2mEqVMUoNpISlI3KieQFY1m4zi3R9LZiyGELd7JtxRCkFZ5JJHI10wUe8-2kCSeZ9tSjPec09I2qRKTzNV7ttb1Z6rR8ad1pprmJ0CbdOMIrsiOpu22xsuNKURh55W2R5ePd40y_W6WeJLLdbewpxTS1MStJA_FKHM57jmqfGNmbmJEO22NlcyeT2twLKcMDPrKKuerHKtyBYrVb-xVFgRW3WkhIdSykL5YzkDmazbjO4mlyXYVqtrUJpKin5QlOhQI-shA5_bV7h6xs2RhwoWuTMfOuRJdPrvK8e4eFVhP4xI_3Jahv1nH7qdwNBnQoE75TjejyH5zrxQFBQwrHI93OulFU7ycWiX_hkfvFTD5-ao8QwF3OzyIrKwh46VtKPILSQpOfDIrmuKrFdeIXI76mEMaGWkhouhRStTgLpPTCQn7ajsPDE60cUJfISuKhhae2ThIUpWMAJyTtvzxWzfrOl-0SolvispVLeQt8JwjWNYKiT34FcgzwTO9GW56Ihh9A1pQiVlTiy7q5_NSUoGkHqSavTeG7tIhwG24sNpEWMtpTZfy46FkgpKykjZON8YJJxiouH-F7nbrsJRhBI7RSgszGjpSU4IwEZP2Yqs1wFd0OLKVRG0P_AItX47WptBTpUR6gBOMjbHOugaslzdtdwjLYZjG6S09qEvBfo8cJSnYgesohONu-uvQlKQEpGEpGAO4VFO_oqx4p_wBQq0n5ifIUcZFROCggbCq09TrTC1sNqcdOyEpGdzyJ8K8xmy0NT3m5kpZdDpS4tCMqSQdyOXXxr0CxOyJkJuQqWzJZWn1HENlKic75B_nNaYQakQnGadijSPzFD-6fhQ6DypU1XKo0dajlthyM8jUlOptQ1K5DI5muPiOttk_m3XUA6ktFKirPLBzyH_WtGyQXnJ6JR_MNoPr4ADi8Y2x4HfpsK6QJFSAU4ih51XuP-73_ACHxFaKlZqBe6xT6aoVyHG7rT8612t2GuQHXC8dCiCMAjGADkd9Zr09qM1FRGjqHzXWklACeYPIbHfGPPnWnGu12jaX5_ZOMqXhTISAtCcgFQx3Z5b11gSATtyp4qRNSA1UvBzCx3uI-NE0KarkaahORTtIFZUq7Bl9xpqMp3s_nKCgBnu_eKmg3ESXlMrjuMuBOrCsEEeYq-BTsURS5VSvv-6JPiAP-YVZSNzTwNqBFNKQd6aUACsAPXB9hh1E9hhTqA4oOMjSgE7DOck_dWpCDymPyhxK3UrUlRSjSNj3fzzq0hODUgANACjUE0ZYV-sj_AFCraB-LTjuHwpwFRu_NpqOVI4G6tgNz5V5zEdYRDu7kzCZl3UsNNgA6UBR3x5k48q1bPdoNviW2IsONFklsrWMBer7yQfDFdkBvRx3UqVI_NV5H4VGkkpHlRpq-VMbFYPFKJqlNqbYU9DbbKnEJWEpKh1X3jHSuXZTPmredjMDSlQKXEgJO_T-e6r9sW9arol5xLno-rS5hefnbb_aa7sbVIOVGgrlvVW47W94_q_6hV8-dRL-eKkFBRrF4kuAtzMV4KKVl8DISCdODqODzwDXBobbRLD0eW04tGpSEmOog92c4A7-dbzchBZjuS0pEV09m7o-ivy7t998kV2bBUpsFYwTzqangU5IxVW7n8jT_AIif40486VMX82g3yqC5SREiLdyNXJGTjc8q50EMEDWSS4BlO-VEjB2_6bbilannnrylMVTYS2NLw05GgY2B8VH91dWKfilSxvWff9rS74qQP-YVbT840-lSqN04QojoDXCxoz-loEdsS0FhKz81KhgEdOQx3jFb_DLTojOPOPFaHCNA6DSNJ8egG_dW7iiBRxvQOxqvMP4n_Oj_AFCrifzaf1R8KeahXyNNRinEA7EZFQtRI7StbcdpCs51JQAfbUi0Jcx2iUrwcjUM49tOpUqVI_NV5H4VEkbDyp1NVTUc6hmW9qYQXVOYAxpB29lQMWhmOCGHXUAnJA04J9lRHh-GV6lqeUdWr1lZ376047IYaDaVKUByKjk1MgbVJgYpqh4VTuY_IHB3qSP-YVf5VCo5WAakG1I86yL5ZE3dTJXIW0GgoAJSDknG_wC6s5ng5hsn8sdVq2I7MDpirI4YR6H6KqY4UawvPZgHIGK24zRYjtNFZWUICdRG5wMVKKdT0786p3raIjHV0fA1ITQzTVnY01s7VQvtvXc4yGEqQBryrUTyx4Vgv8NSm0hbQQsoGyUOYKseY_jW9ZLaq3x1hxSVuuK1qITj7K0xThSo1ncQf7sPi63_AKqtJPrGpM0M5ommuI1oUnOMgiuVn8HKmPocVc3W0oYS0EoSRukYB59--K2rHbVWq3Nw1Pl_QThZGOZzWjRFGmGoJQy2n_ER_qFXEHKEY-qPhRWduY9tQuKAGMj201K0jmpI-2j2rf10e8KXbNY3dR7wpF5rmXW_fFDtmv0rfvil27I_rmvfFD0hn9O174--l6Qx-nZ_aD76Rkx8H8oZ3H6RP31F6XFGxks_a4Kd6TH6PsnyWKJeZI_PN--Ka2430cR74qXtEfXR7wohaPrJ94UtSdvWT7wo6kn6Q9tOQpIHzk7-Ip4cQOak-8KXatHbtG8_rCql0W2YSg2tKjrRsFA_SFWO3aPJ5s_5xTS42V57RHvCnB1r9K374pds1-lb98UO3Z59s174peksD-va_aD76XpcfH9IZ_aJ--gZcb-0MftU_fS9Ljc_SWP2ifvp3pUf-0M_tE_fUqZDJIw8174qnenWzGaCVoUe1HzVA9DQM2J_ao_7VP30jNidZTH7QVG7OhpQVKlxwAMkl1I_jTGbjBUjUmbGKT1DqSPjUnyhC_tcf9oKXyjC6zGP2gpfKUEf-MY98Uhc4H9sZ96j8qwBzmM-00Pla3_2xr9_3Uvle3_2tv2H7qrXeZHlW4ejupcHbIzgHoautusqGQ62Qe5YqTtW_wBK374odq1-lb98Uu2b_St--KXbt_pW_fFIvtfpW_fFIPs_pmvfH30g-z-na_aD76XpDGcduz-0H30PSowO8hkf-4n76YqbEGxksftB99Quyo7oQhp9pai4jZCwT84VrOKIJxVZSj2gqYLo6u8Chqz0HspZGOSfZSVpzulPsFD1fqJ90UsI6oR7oohLf6Nv3BS0Nfom_cFRPtM9ks9g1sk_1Y7qlbW0ttKkJQpJGx0c6OUZ_No90UFFGD6iPdFRtack6E-6KlynqhPuijlP1E-6KWU_UT7BSyk_RT7BQJT9RPsFAlP1E-6KQKfqJ90VBcVJRBdUlKUq9XBCR9YUUY0j1U7gdKf6v1U-wUvU6oR7oqJ1KCnHZt-6KTaWwkDsmz_kFPw0c5Zb9wUsNfom_cFPHZ4H4tv3BRGjohHuigdP1Ee6KKdP1E-6KimECG7hKQcdB4ijpSCcITz-qKII-on3RTgU8ihB_wAopEoA_Nox3aRS1p-on3RQ1juHspdp5Uu1PSh2hodoaWs019WYz3-Gr4V0iYEERkamGk-qk5SnBz4VRlrbjhDURpDaCoj5oyo9_lRC-3c04Q2G287JGMj7KpBTaVLWlCNSxuvQMkVEhLSVlQZbz3hApLQ0TnsmvcFDs2j_AFTXuCh2bX6Jv3BRDbX6Jv3BR7Nr9E37gpdm3j8037grA49SlPCl00JSn8lV80Y6iuidzqNVl511KKP215zdOLb3B4mlsIXBQ0F9k3EkEkoIAKTqGwLmdtyB1xVvhO-X2bcjDlTrU80h38Y4VeuSd1NIwRkpzsrBB7zTuJuLLgwqE3FtN1iKM9tClLaRh9OTlCdzurpW3a-JkT7sLa5bLhCkFkvgSkJSCkHHQnrW-KPSlUb5wy4e5J-FUXLlFt0SEZjhR6Q4hlv1ScrVyG3Lzoy71bYktmJImsofeUpKEFY5gZIJ6fbilNvFtgxkyJc-M0wpehLinBpKsZxkdajj3m3PW964MTGnYjIUXHWjqAwMnl4VciTGJjDb8ZwONuIS4k9dKhkHHMZouSmG8lx9lGNjqcAx--pM53FV_lCJ8ofJ_pCPTA123Y59bRnGfKhFuMWW_KZjvBbkVzs30gH1FYzik7cYjE-PBdeCZMlKlNN4PrBPPwqvK4iskSSuNKu8Jl9BwttbwCknxFWLg4h21lxtQUhegpUk5BBIINWE_MHkKR2rlbrx3arZc5EB9iapxhaW1rbZCkAkAjfPjUy-L7UtuE4yp51uXLMRKwjGhwfWB3A3q7ar3Euc6fDi9qXILnZuqKPUKvA9eRqSZe4MK6Q7Y-tYlTPzKUtkg-Z5DlWiDUFwnxbbEXLnPJZjoI1LVnAycDl41LHkNyGG32Fa2nEhaFDqDuDTyacDUc3-iO-Q-Ipy1BKVKUcJSCST0ArGTxXw8o7XqF-1pw4q4fz_AL5hftaHEHE0Cwux2pyZClPpUpAZa17Dnnfxqg7x3YE28yhMHaFouIjLGlxfPAxyBOO-pbJxlZbx6K0zLQ3LkDaKrJWDvtkDHSrL9_jtcSM2MNOLfcYLy3EkaWh01ef8RTX-IGWeJWLKWvWdjl_t-0GlOM-rjv2rQmzW40CTKSUOdg0pZSFjcgE4z05VkJ4pZTwg3xE9GXoKEqUw2sKUnKtOMnFV4nGIfucKA_aZcZcxRS0txxsjYZ30k11Dm7DvdoV8K2X5fzQwohIQACd8jHPeubtV7hSUTZkpiXFagZ7YPtFJ1fRA7yeYFRvcWWlmSWHJIbaWyF-kFQCFddPeSOoHWn328xrLaPlFxKnkKUhLTbZ9ZwqOwGaxneP7IzcWoqy_oKT2rpZV-KUPo6cZUfEVZ4e4xt98kLitNSGnwVaEFsq1ISM5yNgT3Heo1cbW9URDsaHLefL_AGC4oAS40roVZOADUH-3Ke0kNiyS-0jpCnU9u1lA97erczjCPEtsOY5b5ShKZLwbCkAoSDjfJFNsfFybu2-8IBYYbjqdb1yWy45p6aAcjzNa9huQvFmi3JDRZTIRq7MnJG-OdZ3Hw_8AxO6f-lV8RXQu86rr55p6T1o9K8n4giPu8Rv3Fbb_AGLt2QhDHYuqU4hoJ1qAHq48xk9KtWCA2b_ZtNuLEpya_PdT6Np7BhST2SdWMeOOhNbwXI4j4jYmqivsWizqWtHatlK5D4BGQnnhOPb57OscpN74yl3WK0-mEzARGbcdaU3qUValYB3rsPjSpVFL2iP_AOGr4GvOfwmuOsCyBqdJC1FCkxWgPVKP6wddWTgdNq5K7rcu14ckRYupQIQS8hnLryk7as_OKsFRHME1tsPIXwZAfjhmK9HuK3Wu0YQpD60tqJBQjZPLHrd1Yb7Eddtamrejr1h50uNOaFLdXyaCCRsgnKiOhGK7T8HLbNrFwW69CeZRHbccnolBRaTj80oZOAkhW42865_iqRw_eJ6BarPMU7Ie9Iky0sqKnGs-sptJO-e_A5V23DvFkS63N622uOExo0RK2tZLayobdnpPLHfXLWsypauJrveZ0u0yo7iC6Y5AWlOk4a36fN-3FZXB6rlLvrsWXebjb1zFqy62sZcfSAdKs9dJre4ifRF48t2q-yFqZaI0oSFqaXgDsyBy14yc8smubmXFVwenPOEsfKKkLfaQ8QhBXkEKy2VDSAM4zXpthnquXB0V9bIZwsNJQlRIIQrSDkgcwnPKujT80DwoK5V4vxi4ocR35sXBDSVz42YmN3sD5w_V_jU8q92mPBnFNmkdv8pOPR1rdKmO3ScZyMY2JON-QrrvwfFiObtbmGl9pGlZefW4FF5ahknYDYYxWX-EB-XG4xsD1vjCTKbbWppnPzzqO3szWrZOPIs2e1bbjAlW-etQQlpxBUCfPAI-0Y8asfhLP_4XP82_9YrZ4e_3Bbun5I1_oFQW3iK33O6y7dBcLq4qApbiRlBycEA94_6cjWvUM0_kjvkPiKU_aDK_wXP9JrjPwe2O0zuE4j8y3RX3lqWFOONAqOFEDeofwkWa2W7h5t6BAjR3DKQkrabCSRhW2fspfhDW4i82VTMxuGv0WQA84MgDSMj7Rt9tc7aLOm5220MMw-w7VLa5c2Q6kN9mhxWEoB69DWrYLXLY4ibQm2xlpauL8luV6SnSEKTgABJyeQ5jbPKq3DNsVdr9xAzxWhSHVstvPjXpKMKyNxyAGPsArj5URpy4LfgRFmAdb7LSlkqWyhWCc898GvR7la-E4nBLj7JLMOVh5k9qslb2hQQPPmMeFcva1rVwzEiW-FMSxJWr5Sc9DMhLq0gFBSO4HbbFVLeJzRTKtUAonRmAoGLbg4Uv6lApUfoHT4fZXtENTjltbU-CHVRwVgjBCinfbpvmrVwRGctL6JytMVTH45WopwnG-43rh5kxMHhtmTbXJ4ty5SWE-nupUl5HPUEK5EHYE7YrElXeO_d5DxfSlrtEbqltpBA57hBCh4JAra4yVLk8V8PKIb-RfSGjHUnk4s7kkeQFYIus-VPVNduMz0xC5HZejxmj2TSFYPrKxzrb4QmvNTizEfnO9pGcmoiutNNpkHHUpOQSaq369OT-H7x2tlYhzI81hDyFAOalnqrHMgVxZ0NybgppDClICezQW0qBPXYfwrsvwiq7JNkQG20hcFWsltORgDABIOkeArmuHWWZUSWJBUGI9sW-VNYSrWDgAqAzj-6TvXTcGwTB4g4fQhb-ZFrXIeQp0lIJ5YTyArq-P9-E7mD_AGU_6hWlxLOctlknz2EoU7GYU4lK84JHQ4qO2TBcLZGla2lKcaQtfZKylKiASPb31WuV3chXu0W5DDa0T1OBbhUQUaE52HWtnOE5pgc86drx31z1w4sbhTnoptF4eLStPasRNaFbZ2OdxV6y3tF4bccTEmxezWE4mNFClZGcgdRUMDiFL98kWeXEeiS0ZWzr9ZL7Q-mkjb7P47VrIksOSnYqHUKkNJStbYPrJCs4JHjg1zMnjaLH4gcgiO69BYQQ9KYaW7pd-qAkEbDmasWG8S73ap05fo_ohS4ljs0qCsp1A51dCNJ8NxUHFHD5mybXPix1OyUSYyXfWGEMoJJIB89-_asHibgF9cxhdsRFMdcsDskRBlhskklStXrgHp4juq3duDLgbNBt9vVb-0RIcdffDXYpOUFA9UZycE-wVm3The-NPWdoFdyTGZcQVsIaZDQwkJTlYIPLOSMmp7BwvPkROJIVyZehCchpDTiyhecZP0MAjOM4A51rWyx3SxszbqotXa9LaQy0gHskIbTsEpz9hxtyp3DnCaIsoXm8rEi9uOLdW4k-ogqGNIHI4HWs1fCUi83e9rlyJMKOueHmUhAKHsIwlWDzCTVW28E3Ke5cflO5So-J6nml9igKdUMYeB6Z7htWpcrdMTxa7PjWh91pm3uNqebWhC5TiwBkK-sB8PKuXf4S4mdu0ZwKkNrU0txvVLcc7ED-rU90Urw2rvrcw9H4ZityGZTLpeypuVI7ZxJ35q6ju7hW-nkPKljO3fXkd9iPPPXJbtrk-mz7yn0ZRj5KW28Z35gHUD3HHhVKJarpJekBywyrhBamyFlrtg0hS1bA4IzkDkeVdV-DSM7EkXtL0F2EO3bCGXCVaQEkY1fS86s8Qwpb_HvD8pqK6uMwg9q8lJKUZKuZ9ldaphh1xp1xptTjRy2tSQSjbfB6ViceQZNz4WmRILRefVoKWwcFWFAnHjgcq56JYuK71BjwrvMRbLa02lsx2PzjiUgD1t_DqceFdnZLPBskMRbcyG2-ajzUs96j1NaGelQzf6I75D4ilPBMKTgEksrwBz-aa884Ok8WwrBHZt9ljPRklWlT7mhZJO-QSOtN40e4pn2dDV0s7DLPbpUFRllxWrBwMAnbc71o8ZJYcv8AHXcIy3IUK1urWS0VJ1rOlPsJT5VzYTbHOFIkW4WO4SLk3DUGH0MKKE6lKUncHvOeVafAarTCctyFcPXBu6EFtczsFBAKs5JJOAMbcqkuNnkXnjbiCEzKXFbejxy4sIz2iPV1Jz_PLfaqUjhy8ReKbbb2bokfkTiGZAiDQ0163qEcjnfc99dE1w8jhrhi5suGRdGV-szHSyFdkop06kp78nO3TpnNYRs9yf4bsdqTZppnIjqw-ZBZaZ1LOdYG5PI4OOfWse38JXRqRPcMNye3Ef7J1gOrYU-MfPQrry8a9ftzQZtjDQaUyEMBPZLXrKMJ5FXUjvq3OZfkW9xiI-mO-tASl1TesJ7_AFetcjxZZb4OHZJdvCpjTSBphswgnV0ATjl9lGLwpdfk6Nq4gUzqZSeyTCR-L25Zx0ocYx5zSeHBHbfnvRX1KWtCN1EIOCroN65f_Zm4djDacjqS6LY_Ifyx2g7VSshHgutDgy2XO23VyV8nrKmLWQAtkNJW6dwnOfWPeaiVYOIG1uTrhb_TRPc9IfjwpXYrYcxjHcRiq8Wwzm5kl9fDN2Wh7GhHp6UlGO9Q3V9tbt5s91nWq3xI1nUCiMpKtdyKQ0onko4yusZngriIMRrUtLLcaQAiU-3JKwlAOSCk7DPTFdJY4dxl8WG6yrYu3Q4sL0SO24sErxjBGOm1XuPRnhS6Z6RSf-YVY44So8KXdKApS1RVhISCST5Csez8I25hNtucL0iFIDTa3kMOFKHjpGQtJ8edN4uXJi8QcPzmLfJmpYL-UR0ZOpSQAM8h9vdViDDvd0nx7jenBBjx162LfHXk5xjLiuvPlTZvBdlmTH5byJXavLK1lMlSRk9wHKprTwrarTPblxBJS6gKA7SQpYwRg7HwqsriS9JKgOErgoAnBD6Nx31oWS7XC4SFtzbJKt6Upylx5xKgo55DFZ8niS5Tn3IvD1kkKfQS2qXOb7JprffxVy5fGrdo4YbiQJqZ0p5-dPH5XMQsoWfBJG6QP57qx_T2ZMA8OcDMqDJy3InhJDbKTso6j85Z3_nl1Ma3sWqwGBFBDTEdSE952OSfEnJ-2tNGAkDwFI-NNOMVEeVMJxVO5zHIrbfYpBW4vSCfmp2zk1DZ7k7MLzT6U9qyRkpGAc8q008xUuKRTRGKqXUZZYA6vD_SatDkKXSgc95qNzlvk1CTuB_IpKWkc8DpRG__AFompEfNpw50qjlf0Vz7P9QqbPdQznmfbThsMgnPhUbp9XHTupi1hKCVK0pAySTgCoWJjEglLEhDhTzCV5xU5J6Z2pJVvsalB3oUufOnAZCv1T8Ks5xgeAodoR80799MWcjJqJZIzg1GFHG5_fWdcrsqLIEWO2hx4pBWXFlKUA8qnt01UxtwuNBtxpZQtKVZGe8f_dXE86lxypEZoisDjz_urdR_5M_6hXQuHCjg1XcO3Okk7Uc0Djmay595ZivlltlchwJ1KCCAEjzNW4ctmYwHmRscghQwQR0qyAkdN6OftogmmpCUghICQSTsMbnrUU4_kEn_AAlfCrKT6o8qBVmmkmmIINLAzXOcXXAMtsxG1DW4vK8YJ2Gw-34edVuF5khUtcRaAEqJcVqThQ2_6bGutSgDzp9GlVS5bmIO90_CrdI0CKjcPqmqM6QmIx2hTqUThKc4yfu61grub-palutJUlOtQKAMJB5nw2NaVon9qsMOpSlSgVJUnYK6-3r41rBGakAo0s1FL_oq_wDL_qFTUqPSgsZGK5niWQpyUiI2U4QNSws4BOM5-wY9tZqmxGQ3IZf_ACgILgWFHl4DljzrTeurRaakPl8l1suJS0lRSkA4xsRvn-FbcElaFBaipSFlGo8z5-O-D5Vao0qcnkfKpl7GgKCxtTSnIqpPcdjxyuPHDzhOMKUEpT4muIvk-9RLkyu4R4CXHmxhLQ1akA7ZOcjflV7ht-8PsLmJkwGYy3i2UuoOpRTtgdf312iU43OM-FOIzSpVz3H_AP3Uux3_AKGf9QroHNyahcG1NQTinVn3mWqK0xpjOPh10IVoOAgd6j3Vx8q6252dJdRJdZJUrUkkpxgAEbZGdhgDn51ctF5jtRFphtPylpfTkIOCNWOXfyJ5YGPDNdkDRFEGlmopm8OR4tq-FTE0CaCjtvUbZ54olQT6yiAkbkmvKblZJ7iJc5aXHZqnwtHZKzgKUd_PY-WK6zhW2Jtk0tpK1D8alSlfSWCkE8zua60Kp2qjmkDvVWYNUqEP76j8KuUKBqJweqa47i-DcH5aHWgtcUt6QlCjgEZJBHeen8KitsXtoaUuSobjqE63fx5BA8SBvtsakYaUl78SHHFqJLTkc5SQc8j7c-PdmuvjBxMdsP4LoSAsg5GalFHpQxUUofky_NP-oVN30hSHdTlVzd8jJamKnqU02jASsLOC9gHGO4jy3-ys5TzT_wCIcdUkSRqSp1QAQD0GOu_X21vwrcExmg4ksqTvoQQQnyyDg4xuK0WW0tICEDCRUlHFLrThzqZfzjQFA70CKieabeaU24kKQrmD1rzrjRp65cRORoKihu2wytak_QCdyPtJrpuBWm3OE7cp1tK1grXlQ3Cs8z410Y5UaVHG9c5-ED_utdv_AEf_AMhXQgBSyCcUlxzjmPbUbbJ9lJxJSrFUbzCXPtMmKhehTzZSlZ6H7tq4E8H3Zla0JbadSQcKS4AMkeO_PrWlw1wtOg3VqfKW2hKdWWwrKskEAHp1zXbDYUaWaGaimH8ikf4ZqdR3NNJpqjtTGzzpsqO1LZLT6dSCQcA43FQotsVDSW0tnSk6gNR3Pj31YQhCM6EgZJUcDmTzNPBxRJohdOCqge9a4Qx3BZ-FXDTSaB3qNfKoJEdEqM4w4VBDidJ0nB9tY7fCsVLLiVvOLcWjSFkD1NwQQPsFaFotTdsZWhDhWpxWpajtnu26VoYpUqNQyv6MvzT_AKhUx50gKcnc0Vjasa82hdyeaX6SWktjATpzzO_XyFZ54UBTgS8Z54aG_wC-uhjNFmO20pZWUICdR5qwMZqUU6lSop-cKmUdz50gaB3pYpAYOaqNW-K2XilsntgQsKOdjzFSR4jEfUWUYKsajnOcVLR2pdKNc9x5vwzdhjP5H_8AMVpF8aiQtPvCiZAx89PvUGZmAR2ifeFO9JSVZ1p94Ui-kjAWn2ih2ifrJP20tY8KWsUtfnSC6Wuq9xfQ1bpS3DpSlpRJ7gBvVgvNED8YnBHfQ7ZvH5xPtoF1sjHaI94VBGlR3UqLUhlYBwShwED2VN2zY_rW_eFHt2_0iPeFIPNH-sR7wpdog_TT7wpa0_WT7RR1DvHtog0GxruDZ6JZUfaRUhmxTnEhk_5xS9JY_Tte-KXbtfpm_fFNU63jZxHvCg243j56PeFP7Rv9Ij3hR7VvH5xHvCh2jf10e8KIWj66feFLWj66feFIuI-un3hUUpxHo6vXTzT1H1hUuoKOygfI0Uk58KkZBK-WRRkbKwAaioZo6h3j20tafrp9opdqjGdaMfrCh2zQ5uoHmoUi-ztl1v3xRTIYCh-Oa98VEq9WrJ_L2vYr7qb8t2oH-moPkhR_hS-XrUP_ABSz-qys_wAKBv8AbCdnXz5Rl_dQ-XIB5elqPhFXR-W4fRqeT4RVUflhpR9WFcVD_wBP_wDdH5TJ-ba7if8A20j-NIXF0j1bVO-0oH_yo-nSTytbo_Xktj-NETJGN4kdP605H8KxuNXwrhS7reXGQsxdCUNvhefWBzX_2Q==';
+// 縦の線の位置(いちばん左の線を0とした目盛り)と、1行の高さ。2026-12-13 の写真から測った値
+var BOARD_LINES_X = [0, 61, 143.3, 202.8, 286.9, 370.5, 430.2, 513.7, 596.4, 608.8, 620.7, 746, 805.4, 890.2, 947.6, 1033.7, 1116, 1175.3, 1261];
+var BOARD_ROW_H = 67.2;
+var BOARD_ROWS = 11;
+// 左右それぞれの、氏名の欄と運動4コマの欄(2コマずつ隣り合っている。2列にまたがる札は2コマに数える)
+var BOARD_HALVES = [
+  { name: [-137, 78], pairs: [[202.8, 286.9, 370.5], [430.2, 513.7, 596.4]] },
+  { name: [620, 822], pairs: [[947.6, 1033.7, 1116], [1175.3, 1261, 1345]] },
+];
+var BOARD_CARD_W = 78;
+var BOARD_CARD_H = 58.5;
+
+var BoardReader = (function () {
+  var NAME_SCALE = 2.4; // 氏名の欄は細かく切り出す(1目盛りあたりの画素)
+  var BINS = 16;        // 氏名の比べ方: 文字の高さを16段に分けた列の並びにする
+  var templates = null;
+
+  function toGray(img) {
+    var n = img.width * img.height, d = img.data, g = new Uint8Array(n);
+    for (var i = 0, j = 0; i < n; i++, j += 4) g[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
+    return { w: img.width, h: img.height, d: g };
+  }
+
+  // ---- ① 表の線とボードの傾き
+
+  /** 太い黒い線を探す。横線は y=m(x-c)+b、縦線は x=m(y-c)+b */
+  function findLines(G, vertical) {
+    var w = G.w, h = G.h, g = G.d;
+    var A = vertical ? h : w, B = vertical ? w : h, c = A / 2;
+    var off = Math.max(4, Math.round(w / 230)), pts = [];
+    for (var y = off; y < h - off; y++) for (var x = off; x < w - off; x++) {
+      var i = y * w + x, v = g[i];
+      if (v > 105) continue;
+      var p = vertical ? g[i - off] : g[i - off * w], q = vertical ? g[i + off] : g[i + off * w];
+      if (Math.min(p, q) - v > 55) pts.push(vertical ? y : x, vertical ? x : y); // 両側が明るい細い黒だけ
+    }
+    var STEPS = 61, MAX = 0.24, acc = new Int32Array(STEPS * (B + 1)), s, k, b, m;
+    for (s = 0; s < STEPS; s++) {
+      m = -MAX + 2 * MAX * s / (STEPS - 1);
+      for (k = 0; k < pts.length; k += 2) { b = Math.round(pts[k + 1] - m * (pts[k] - c)); if (b >= 0 && b <= B) acc[s * (B + 1) + b]++; }
+    }
+    var cand = [];
+    for (s = 0; s < STEPS; s++) for (b = 1; b < B; b++) {
+      var o = s * (B + 1) + b, t = acc[o - 1] + acc[o] + acc[o + 1];
+      if (t > A * 0.1) cand.push([t, -MAX + 2 * MAX * s / (STEPS - 1), b]);
+    }
+    cand.sort(function (a, b) { return b[0] - a[0]; });
+    var out = [];
+    cand.forEach(function (q) {
+      if (out.length >= 30) return;
+      var same = out.some(function (l) { // もう見つけた線と、重なる・交わる線は数えない
+        var e1 = (q[2] - q[1] * c * 0.6) - (l.b - l.m * c * 0.6), e2 = (q[2] + q[1] * c * 0.6) - (l.b + l.m * c * 0.6);
+        var f1 = (q[2] - q[1] * c * 0.8) - (l.b - l.m * c * 0.8), f2 = (q[2] + q[1] * c * 0.8) - (l.b + l.m * c * 0.8);
+        return Math.min(Math.abs(e1), Math.abs(e2)) < w / 200 || (f1 * f2 < 0 && Math.abs(q[2] - l.b) < w / 25);
+      });
+      if (same) return;
+      var m = q[1], b = q[2];
+      for (var it = 0; it < 3; it++) { // 線の上の点で合わせ直す
+        var n = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+        for (var k = 0; k < pts.length; k += 2) {
+          var u = pts[k] - c;
+          if (Math.abs(pts[k + 1] - (m * u + b)) < 3) { n++; sx += u; sy += pts[k + 1]; sxx += u * u; sxy += u * pts[k + 1]; }
+        }
+        var D = n * sxx - sx * sx;
+        if (n < 10 || !D) break;
+        m = (n * sxy - sx * sy) / D; b = (sy - m * sx) / n;
+      }
+      out.push({ m: m, b: b, n: q[0], c: c });
+    });
+    return out.sort(function (a, b) { return a.b - b.b; });
+  }
+
+  function cross(h, v) { var y = (h.m * (v.b - v.m * v.c - h.c) + h.b) / (1 - h.m * v.m); return [v.m * (y - v.c) + v.b, y]; }
+
+  /** 対応する点から、表の目盛り → 写真の位置 の変換を求める(最小二乗) */
+  function solveMap(P, Q) {
+    var A = [], i, j, r, c;
+    for (i = 0; i < 8; i++) A.push(new Float64Array(9));
+    function add(v, y) { for (var i = 0; i < 8; i++) { for (var j = 0; j < 8; j++) A[i][j] += v[i] * v[j]; A[i][8] += v[i] * y; } }
+    P.forEach(function (p, k) {
+      var x = p[0] / 1000, y = p[1] / 1000, u = Q[k][0] / 1000, v = Q[k][1] / 1000;
+      add([x, y, 1, 0, 0, 0, -x * u, -y * u], u); add([0, 0, 0, x, y, 1, -x * v, -y * v], v);
+    });
+    for (i = 0; i < 8; i++) {
+      var p = i;
+      for (r = i + 1; r < 8; r++) if (Math.abs(A[r][i]) > Math.abs(A[p][i])) p = r;
+      var t = A[i]; A[i] = A[p]; A[p] = t;
+      if (Math.abs(A[i][i]) < 1e-14) return null;
+      for (r = 0; r < 8; r++) if (r !== i) { var f = A[r][i] / A[i][i]; if (f) for (c = i; c < 9; c++) A[r][c] -= f * A[i][c]; }
+    }
+    return A.map(function (a, i) { return a[8] / a[i]; });
+  }
+  function mapXY(H, x, y) {
+    x /= 1000; y /= 1000;
+    var d = H[6] * x + H[7] * y + 1;
+    return [1000 * (H[0] * x + H[1] * y + H[2]) / d, 1000 * (H[3] * x + H[4] * y + H[5]) / d];
+  }
+
+  /** 見つけた線の並びに、決まった間隔の並び(canon)を当てはめる(遠近のゆがみも少し許す) */
+  function fitSpacing(pos, wt, canon, minScale, maxScale, tol) {
+    var best = null, n = pos.length, span = canon[canon.length - 1] - canon[0];
+    for (var i = 0; i < n; i++) for (var j = n - 1; j > i; j--) for (var p = 0; p < canon.length; p++) for (var q = p + 1; q < canon.length; q++) {
+      if (canon[q] - canon[p] < span * 0.35) continue;
+      var s0 = (pos[j] - pos[i]) / (canon[q] - canon[p]);
+      if (s0 < minScale || s0 > maxScale) continue;
+      for (var z = -4; z <= 4; z++) {
+        var k = z * 0.05 / span, y1 = pos[i] * (1 + k * canon[p]), y2 = pos[j] * (1 + k * canon[q]);
+        var a = (y2 - y1) / (canon[q] - canon[p]), b = y1 - a * canon[p], score = 0, m = [];
+        for (var c = 0; c < canon.length; c++) {
+          var t = (a * canon[c] + b) / (1 + k * canon[c]), bi = -1, bd = tol;
+          for (var u = 0; u < n; u++) { var d = Math.abs(pos[u] - t); if (d < bd) { bd = d; bi = u; } }
+          if (bi >= 0) { score += wt[bi] * (1 - bd / tol * 0.5); m.push([c, bi]); } else score -= 0.35;
+        }
+        if (!best || score > best.score) best = { score: score, m: m };
+      }
+    }
+    return best;
+  }
+
+  /** ボードの表を探す。見つからなければ null */
+  function findBoard(G) {
+    var hs = findLines(G, false), vs = findLines(G, true);
+    if (hs.length < 4 || vs.length < 8) return null;
+    var weight = function (ls) {
+      var t = ls.map(function (l) { return l.n; }).sort(function (a, b) { return b - a; }), r = t[Math.min(6, t.length - 1)] || 1;
+      return ls.map(function (l) { return Math.min(1, l.n / r); });
+    };
+    var wh = weight(hs), wv = weight(vs), sum = 0, cnt = 0;
+    hs.forEach(function (l, i) { if (wh[i] > 0.5) { sum += l.b; cnt++; } });
+    var mid = { m: 0, b: sum / cnt, c: G.w / 2 };
+    var vp = vs.map(function (v) { return cross(mid, v)[0]; });
+    var fv = fitSpacing(vp, wv, BOARD_LINES_X, G.w * 0.25 / 1261, G.w * 1.3 / 1261, G.w / 270);
+    if (!fv || fv.m.length < 9) return null;
+    var a = fv.m[0], z = fv.m[fv.m.length - 1];
+    var scale = (vp[z[1]] - vp[a[1]]) / (BOARD_LINES_X[z[0]] - BOARD_LINES_X[a[0]]);
+    var midV = vs[fv.m[fv.m.length >> 1][1]], rows = [], i;
+    for (i = 0; i < 10; i++) rows.push(i * BOARD_ROW_H);
+    var fh = fitSpacing(hs.map(function (h) { return cross(h, midV)[1]; }), wh, rows, scale * 0.75, scale * 1.3, G.w / 270);
+    if (!fh || fh.m.length < 4) return null;
+    var build = function (mv, mh) {
+      var P = [], Q = [];
+      mh.forEach(function (r) { mv.forEach(function (c) { P.push([BOARD_LINES_X[c[0]], r[0] * BOARD_ROW_H]); Q.push(cross(hs[r[1]], vs[c[1]])); }); });
+      return solveMap(P, Q);
+    };
+    var H = build(fv.m, fh.m), tol = G.w / 320;
+    var nearest = function (lines, p, q, u, t) { // 点 p・q の両方に近い線
+      var bi = -1, bd = tol;
+      lines.forEach(function (l, k) { var d = Math.max(Math.abs(l.m * (p[u] - l.c) + l.b - p[t]), Math.abs(l.m * (q[u] - l.c) + l.b - q[t])); if (d < bd) { bd = d; bi = k; } });
+      return bi;
+    };
+    for (var it = 0; it < 3 && H; it++) { // 全部の線で合わせ直す
+      var mv = [], mh = [], k;
+      for (i = 0; i < BOARD_LINES_X.length; i++) { k = nearest(vs, mapXY(H, BOARD_LINES_X[i], 0), mapXY(H, BOARD_LINES_X[i], 9 * BOARD_ROW_H), 1, 0); if (k >= 0) mv.push([i, k]); }
+      for (i = -2; i < 13; i++) { k = nearest(hs, mapXY(H, 0, i * BOARD_ROW_H), mapXY(H, 1261, i * BOARD_ROW_H), 0, 1); if (k >= 0) mh.push([i, k]); }
+      if (mv.length < 9 || mh.length < 4) return null;
+      H = build(mv, mh);
+    }
+    // ぼけた写真では、1行ずれたり左半分を右半分と取り違えたりする。線がそろい、表の一番上と一番下の線が合ったときだけ使う
+    var has = function (n) { return mh.some(function (r) { return r[0] === n; }); };
+    if (!H || mv.length < 14 || mh.length < 8 || !has(0) || !has(9)) return null;
+    return H;
+  }
+
+  /** 表の一部を、傾きを直して切り出す(白黒)。k は1目盛りあたりの画素 */
+  function cut(G, H, x0, y0, w, h, k) {
+    var W = Math.round(w * k), K = Math.round(h * k), o = new Float32Array(W * K), g = G.d;
+    for (var y = 0; y < K; y++) for (var x = 0; x < W; x++) {
+      var p = mapXY(H, x0 + (x + 0.5) / k, y0 + (y + 0.5) / k), u = p[0] - 0.5, v = p[1] - 0.5, i = Math.floor(u), j = Math.floor(v);
+      if (i < 0 || j < 0 || i >= G.w - 1 || j >= G.h - 1) { o[y * W + x] = 200; continue; }
+      var f = u - i, e = v - j, a = j * G.w + i;
+      o[y * W + x] = (g[a] * (1 - f) + g[a + 1] * f) * (1 - e) + (g[a + G.w] * (1 - f) + g[a + G.w + 1] * f) * e;
+    }
+    return { w: W, h: K, d: o };
+  }
+
+  // ---- ② 項目の札
+
+  function normalize(o) {
+    var m = 0, s = 0, i, n = o.length;
+    for (i = 0; i < n; i++) m += o[i];
+    m /= n;
+    for (i = 0; i < n; i++) { o[i] -= m; s += o[i] * o[i]; }
+    s = Math.sqrt(s) || 1;
+    for (i = 0; i < n; i++) o[i] /= s;
+    return o;
+  }
+  function makeTemplates(sheet) {
+    var tw = sheet.w / 5, th = sheet.h / 4, ix = Math.round(tw * 0.03), iy = Math.round(th * 0.05), w = tw - 2 * ix, h = th - 2 * iy;
+    return BOARD_CARD_NAMES.map(function (name, i) {
+      var sx = (i % 5) * tw + ix, sy = ((i / 5) | 0) * th + iy;
+      var make = function (k, rot, size) {
+        var W = Math.round(BOARD_CARD_W * 0.94 * k), K = Math.round(BOARD_CARD_H * 0.9 * k), o = new Float32Array(W * K), c = Math.cos(rot), s = Math.sin(rot), S = 4;
+        for (var y = 0; y < K; y++) for (var x = 0; x < W; x++) {
+          var a = 0;
+          for (var q = 0; q < S; q++) for (var p = 0; p < S; p++) {
+            var u = ((x + (p + 0.5) / S) / W - 0.5) / size * w, v = ((y + (q + 0.5) / S) / K - 0.5) / size * h;
+            var X = Math.max(0, Math.min(w - 1, u * c + v * s + w / 2)), Y = Math.max(0, Math.min(h - 1, v * c - u * s + h / 2));
+            a += sheet.d[Math.floor(sy + Y) * sheet.w + Math.floor(sx + X)];
+          }
+          o[y * W + x] = a / (S * S);
+        }
+        return { w: W, h: K, d: normalize(o) };
+      };
+      var fine = [];
+      [-0.07, -0.035, 0, 0.035, 0.07].forEach(function (r) { [0.93, 1, 1.07].forEach(function (s) { fine.push(make(1, r, s)); }); });
+      return { name: name, coarse: make(0.5, 0, 1), fine: fine };
+    });
+  }
+  function withSums(I) { // 平均・ばらつきをすぐ出すための足し算の表
+    var W = I.w + 1, a = new Float64Array(W * (I.h + 1)), b = new Float64Array(W * (I.h + 1));
+    for (var y = 0; y < I.h; y++) for (var x = 0, r = 0, q = 0; x < I.w; x++) {
+      var v = I.d[y * I.w + x]; r += v; q += v * v;
+      a[(y + 1) * W + x + 1] = a[y * W + x + 1] + r; b[(y + 1) * W + x + 1] = b[y * W + x + 1] + q;
+    }
+    I.sum = a; I.sq = b;
+    return I;
+  }
+  function boxSum(t, W, x, y, w, h) { return t[(y + h) * W + x + w] - t[y * W + x + w] - t[(y + h) * W + x] + t[y * W + x]; }
+  /** 似ている度合い(1がまったく同じ) */
+  function similarity(I, x, y, t) {
+    var n = t.w * t.h, s = boxSum(I.sum, I.w + 1, x, y, t.w, t.h), q = boxSum(I.sq, I.w + 1, x, y, t.w, t.h) - s * s / n;
+    if (q < n * 40) return 0; // 何も書いていない
+    for (var b = 0, c = 0, i = 0; b < t.h; b++) for (var a = 0, o = (y + b) * I.w + x; a < t.w; a++) c += I.d[o + a] * t.d[i++];
+    return c / Math.sqrt(q);
+  }
+  /** 位置・傾き・大きさを少しずつ変えて、一番合うところを探す */
+  function refine(I, x, y, t) {
+    var best = { s: -1 }, seen = {}, dx, dy;
+    var at = function (X, Y, k) {
+      var key = X + ',' + Y + ',' + k, f = t.fine[k];
+      if (seen[key] || X < 0 || Y < 0 || X + f.w > I.w || Y + f.h > I.h) return;
+      seen[key] = 1;
+      var s = similarity(I, X, Y, f);
+      if (s > best.s) best = { s: s, x: X, y: Y, k: k, w: f.w };
+    };
+    for (dy = -4; dy <= 4; dy += 2) for (dx = -4; dx <= 4; dx += 2) at(x + dx, y + dy, 7);
+    for (var it = 0; it < 6 && best.s > 0; it++) {
+      var o = best, r = (o.k / 3) | 0, z = o.k % 3;
+      for (dy = -1; dy <= 1; dy++) for (dx = -1; dx <= 1; dx++) at(o.x + dx, o.y + dy, o.k);
+      if (r > 0) at(o.x, o.y, o.k - 3);
+      if (r < 4) at(o.x, o.y, o.k + 3);
+      if (z > 0) at(o.x, o.y, o.k - 1);
+      if (z < 2) at(o.x, o.y, o.k + 1);
+      if (best === o) break;
+    }
+    return best;
+  }
+  /** 隣り合う2コマの札を読む。[1コマ目, 2コマ目](札がなければ null。読めない物があれば name が空) */
+  function readPair(G, H, row, pair) {
+    var x0 = pair[0] - 14, y0 = row * BOARD_ROW_H - 14, w = pair[2] - pair[0] + 28, h = BOARD_ROW_H + 28, slots = [null, null];
+    var small = withSums(cut(G, H, x0, y0, w, h, 0.5)), big = withSums(cut(G, H, x0, y0, w, h, 1)), cand = [], found = [];
+    templates.forEach(function (t, ti) {
+      var c = t.coarse;
+      for (var y = 0; y + c.h <= small.h; y++) for (var x = y & 1; x + c.w <= small.w; x += 2) {
+        var s = similarity(small, x, y, c);
+        if (s > 0.3) cand.push([s, x, y, ti]);
+      }
+    });
+    cand.sort(function (a, b) { return b[0] - a[0]; });
+    for (var r = 0; r < 2 && cand.length && cand[0][0] >= 0.42; r++) {
+      var per = {}, n = 0, lead = null;
+      for (var i = 0; i < cand.length && n < 6; i++) {
+        var c = cand[i];
+        if (found.some(function (f) { return Math.abs(f.x - c[1] * 2) < BOARD_CARD_W * 0.6; })) continue;
+        if (!lead) lead = c;
+        if (Math.abs(c[1] - lead[1]) * 2 > BOARD_CARD_W * 0.4) continue; // 一番合った場所のまわりだけで比べる
+        if (per[c[3]] === undefined) { per[c[3]] = c; n++; }
+      }
+      var res = Object.keys(per).map(function (k) { var b = refine(big, per[k][1] * 2, per[k][2] * 2, templates[k]); b.t = +k; return b; })
+        .sort(function (a, b) { return b.s - a.s; });
+      if (!res.length || res[0].s < 0.6) break; // 何もないところでも0.5くらいにはなる
+      found.push({ name: templates[res[0].t].name, score: res[0].s, gap: res[0].s - (res[1] ? res[1].s : 0), x: res[0].x, center: x0 + res[0].x + res[0].w / 2 });
+    }
+    found.forEach(function (f) {
+      var wide = Math.abs(f.center - pair[1]) < BOARD_CARD_W * 0.25, card = { name: f.name, sure: f.score >= 0.7 && f.gap >= 0.06, score: f.score, gap: f.gap, wide: wide };
+      (wide ? [0, 1] : [f.center < pair[1] ? 0 : 1]).forEach(function (k) { if (!slots[k] || slots[k].score < f.score) slots[k] = card; });
+    });
+    [0, 1].forEach(function (k) { // 札と合わないのに何か書いてある・貼ってある
+      if (slots[k]) return;
+      var a = Math.round(pair[k] - x0 + 12), b = Math.round(pair[k + 1] - x0 - 12), dark = 0, all = 0, sum = 0, x, y;
+      for (y = 26; y < 26 + BOARD_ROW_H - 24; y++) for (x = a; x < b; x++) { sum += big.d[y * big.w + x]; all++; }
+      for (y = 26; y < 26 + BOARD_ROW_H - 24; y++) for (x = a; x < b; x++) if (big.d[y * big.w + x] < sum / all * 0.62) dark++;
+      if (dark / all > 0.03) slots[k] = { name: '', sure: false, score: 0, gap: 0, wide: false };
+    });
+    return slots;
+  }
+
+  // ---- ③ 氏名の札
+
+  /** まわりより暗いところ(文字)を 0〜1 にする。cutoff より薄いところは捨て、full で真っ黒とみなす */
+  function inkOf(I, cutoff, full) {
+    var rad = Math.round(9 * NAME_SCALE), w = I.w, h = I.h, S = withSums(I), o = new Float32Array(w * h);
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var x0 = Math.max(0, x - rad), x1 = Math.min(w, x + rad + 1), y0 = Math.max(0, y - rad), y1 = Math.min(h, y + rad + 1);
+      var m = boxSum(S.sum, w + 1, x0, y0, x1 - x0, y1 - y0) / ((x1 - x0) * (y1 - y0)), v = (m - I.d[y * w + x]) / Math.max(40, m);
+      o[y * w + x] = v < cutoff ? 0 : Math.min(1, v / full);
+    }
+    return { w: w, h: h, d: o };
+  }
+  /** 表の線や札のふちを除いて、文字らしい大きさの固まりだけを残す */
+  function onlyLetters(K) {
+    var w = K.w, h = K.h, seen = new Uint8Array(w * h), out = new Float32Array(w * h), N = NAME_SCALE;
+    for (var i = 0; i < w * h; i++) {
+      if (seen[i] || !K.d[i]) continue;
+      var list = [i], x0 = w, x1 = 0, y0 = h, y1 = 0;
+      seen[i] = 1;
+      for (var q = 0; q < list.length; q++) {
+        var p = list[q], x = p % w, y = (p / w) | 0;
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
+          var X = x + dx, Y = y + dy, r = Y * w + X;
+          if (X >= 0 && Y >= 0 && X < w && Y < h && !seen[r] && K.d[r]) { seen[r] = 1; list.push(r); }
+        }
+      }
+      var W = x1 - x0 + 1, T = y1 - y0 + 1;
+      if (list.length < 4 || W > 30 * N || T > 22 * N || (W < 3.2 * N && T > 11 * N) || (T < 3 * N && W > 16 * N)) continue;
+      if (x0 <= 1 || y0 <= 1 || x1 >= w - 2 || y1 >= h - 2) continue;
+      list.forEach(function (p) { out[p] = K.d[p]; });
+    }
+    return { w: w, h: h, d: out };
+  }
+  function at(list, q) { return list[Math.max(0, Math.min(list.length - 1, (list.length * q) | 0))]; }
+  function byNumber(a, b) { return a - b; }
+  /** 並びの両端の、字とは言えない小さなごみを外す */
+  function dropSpecks(us, range, tall) {
+    var from = range[0], to = range[1], few = (to - from) * 0.03, i, a = from, b = to;
+    for (i = from + 1; i < to && i - from < few; i++) if (us[i] - us[i - 1] > tall * 0.5) a = i;
+    for (i = to - 1; i > a && to - i < few; i--) if (us[i] - us[i - 1] > tall * 0.5) b = i;
+    return [a, b];
+  }
+  /** 文字の並びの傾きと、上下左右の端を求める */
+  function findText(F, isPhoto) {
+    var pts = [], cx = F.w / 2, cy = F.h / 2, i, a, v, c, s, h = F.h;
+    for (i = 0; i < F.w * h; i++) if (F.d[i] > 0.25) pts.push(i % F.w - cx, ((i / F.w) | 0) - cy);
+    if (pts.length < 60) return null;
+    var band = { a: 0, lo: -h, hi: h };
+    if (isPhoto) {
+      var size = Math.round(15 * NAME_SCALE), best = null;
+      for (a = -0.24; a <= 0.241; a += 0.02) { // 文字の高さの帯に一番多く入る傾き
+        var hist = new Float32Array(h * 2 + 2), run = 0;
+        c = Math.cos(a); s = Math.sin(a);
+        for (i = 0; i < pts.length; i += 2) { v = Math.round(pts[i + 1] * c - pts[i] * s) + h; if (v >= 0 && v < h * 2) hist[v]++; }
+        for (i = 0; i < h * 2; i++) {
+          run += hist[i]; if (i >= size) run -= hist[i - size];
+          if (!best || run > best.v) best = { v: run, a: a, lo: i - size + 1 - h, hi: i - h };
+        }
+      }
+      var inBand = [], tight = null;
+      c = Math.cos(best.a); s = Math.sin(best.a);
+      for (i = 0; i < pts.length; i += 2) { v = pts[i + 1] * c - pts[i] * s; if (v >= best.lo - 2 && v <= best.hi + 2) inBand.push(pts[i], pts[i + 1]); }
+      for (a = best.a - 0.06; a <= best.a + 0.061; a += 0.01) { // 上下の幅が一番せまくなる傾きに決め直す
+        var vs = [];
+        c = Math.cos(a); s = Math.sin(a);
+        for (i = 0; i < inBand.length; i += 2) vs.push(inBand[i + 1] * c - inBand[i] * s);
+        vs.sort(byNumber);
+        if (!tight || at(vs, 0.99) - at(vs, 0.01) < tight.hi - tight.lo) tight = { a: a, lo: at(vs, 0.01), hi: at(vs, 0.99) };
+      }
+      band = tight;
+    }
+    var us = [], ws = [];
+    c = Math.cos(band.a); s = Math.sin(band.a);
+    for (i = 0; i < pts.length; i += 2) { v = pts[i + 1] * c - pts[i] * s; if (v >= band.lo - 1.5 && v <= band.hi + 1.5) { us.push(pts[i] * c + pts[i + 1] * s); ws.push(v); } }
+    if (us.length < 30) return null;
+    us.sort(byNumber); ws.sort(byNumber);
+    var tall = at(ws, 0.995) - at(ws, 0.005), from = 0, long = [0, 0];
+    for (i = 1; i <= us.length; i++) if (i === us.length || us[i] - us[i - 1] > tall * 1.9) { if (i - from > long[1] - long[0]) long = [from, i]; from = i; } // 離れたごみは除く
+    if (isPhoto) long = dropSpecks(us, long, tall);
+    var left = us[long[0]], right = us[long[1] - 1];
+    if (isPhoto && (tall < 6.4 * NAME_SCALE || right - left < tall * 1.4)) return null;
+    return { a: band.a, x0: left - 0.5, x1: right + 0.5, y0: at(ws, 0.003) - 0.5, y1: at(ws, 0.997) + 0.5, cx: cx, cy: cy };
+  }
+  /** 文字の並びを、高さ16段の列の並びにする(大きさ・濃さ・氏名の間の空きの違いをならす) */
+  function columnsOf(F, t) {
+    var u = (t.y1 - t.y0) / BINS, n = Math.max(1, Math.round((t.x1 - t.x0) / u)), f = new Float32Array(n * BINS), o = new Float32Array(n * BINS);
+    var c = Math.cos(t.a), s = Math.sin(t.a), S = 3, i, j, p, q, sum;
+    for (i = 0; i < n; i++) for (j = 0; j < BINS; j++) {
+      for (sum = 0, q = 0; q < S; q++) for (p = 0; p < S; p++) {
+        var X = t.x0 + (i + (p + 0.5) / S) * u, Y = t.y0 + (j + (q + 0.5) / S) * u, ix = Math.round(t.cx + X * c - Y * s), iy = Math.round(t.cy + X * s + Y * c);
+        if (ix >= 0 && iy >= 0 && ix < F.w && iy < F.h) sum += F.d[iy * F.w + ix];
+      }
+      f[i * BINS + j] = sum / (S * S);
+    }
+    var keep = [], blank = 0, total = 0;
+    for (i = 0; i < n; i++) {
+      var col = 0;
+      for (j = 0; j < BINS; j++) {
+        for (sum = 0, p = -1; p <= 1; p++) for (q = -1; q <= 1; q++) if (i + p >= 0 && i + p < n && j + q >= 0 && j + q < BINS) sum += (p ? 1 : 2) * (q ? 1 : 2) * f[(i + p) * BINS + j + q];
+        o[i * BINS + j] = sum / 16; col += sum / 16;
+      }
+      total += col;
+      blank = col < 0.12 ? blank + 1 : 0;
+      if (blank <= 2) keep.push(i);
+    }
+    var mean = total / (n * BINS) || 1, d = new Float32Array(keep.length * BINS);
+    keep.forEach(function (i, k) { for (var j = 0; j < BINS; j++) d[k * BINS + j] = o[i * BINS + j] / mean; });
+    return { n: keep.length, d: d };
+  }
+  /** 2つの氏名の違い(小さいほど似ている)。字の幅の違いは伸び縮みで吸収する */
+  function difference(A, B) {
+    var n = A.n, m = B.n, FAR = 1e9, STEP = 0.12, band = Math.max(8, Math.abs(n - m) + 6, Math.round(Math.max(n, m) * 0.12));
+    var prev = new Float64Array(m + 1).fill(FAR);
+    prev[0] = 0;
+    for (var i = 1; i <= n; i++) {
+      var cur = new Float64Array(m + 1).fill(FAR), c = i * m / n;
+      for (var j = Math.max(1, Math.floor(c - band)), hi = Math.min(m, Math.ceil(c + band)); j <= hi; j++) {
+        for (var k = 0, s = 0, a = (i - 1) * BINS, b = (j - 1) * BINS; k < BINS; k++) { var d = A.d[a + k] - B.d[b + k]; s += d * d; }
+        cur[j] = Math.sqrt(s / BINS) + Math.min(prev[j - 1], prev[j] + STEP, cur[j - 1] + STEP);
+      }
+      prev = cur;
+    }
+    return prev[m] / Math.max(n, m);
+  }
+  /** 登録してある氏名を「◯◯様」の札の形で描く */
+  function drawName(name) {
+    var text = String(name || '').replace(/\s+/g, '') + '様', cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+    var font = '48px "Hiragino Sans","Hiragino Kaku Gothic ProN","BIZ UDGothic","Yu Gothic","Meiryo","Noto Sans JP","Noto Sans CJK JP",sans-serif';
+    ctx.font = font;
+    cv.width = Math.ceil(ctx.measureText(text).width) + 24; cv.height = 80;
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.font = font; ctx.fillStyle = '#000'; ctx.textBaseline = 'middle'; ctx.fillText(text, 12, 40);
+    var G = toGray(ctx.getImageData(0, 0, cv.width, cv.height)), d = new Float32Array(G.d.length);
+    G.d.forEach(function (v, i) { var k = (255 - v) / 255; d[i] = k < 0.12 ? 0 : k; });
+    var F = { w: G.w, h: G.h, d: d }, t = findText(F, false);
+    return t ? columnsOf(F, t) : null;
+  }
+  function photoName(G, H, row, half) {
+    var x0 = half.name[0], I = cut(G, H, x0, row * BOARD_ROW_H - 4, half.name[1] - x0, BOARD_ROW_H + 8, NAME_SCALE);
+    var F = onlyLetters(inkOf(I, 0.16, 0.45)), dark = [];
+    F.d.forEach(function (v) { if (v) dark.push(v * 0.45); });
+    dark.sort(byNumber);
+    var level = dark.length ? at(dark, 0.85) : 0.45;
+    if (level < 0.4) F = onlyLetters(inkOf(I, Math.max(0.05, level * 0.32), Math.max(0.15, level))); // ぼけた写真・暗い写真は、字の濃さに合わせて拾い直す
+    var t = findText(F, true);
+    return t ? columnsOf(F, t) : null;
+  }
+  /** 札と利用者を1対1で結ぶ(違いの合計が一番小さくなる組み合わせ)。D[札][人] */
+  function matchOneToOne(D) {
+    var R = D.length, C = R ? D[0].length : 0, N = Math.max(R, C), NONE = 0.9, i, j;
+    var u = new Float64Array(N + 1), v = new Float64Array(N + 1), p = new Int32Array(N + 1), way = new Int32Array(N + 1);
+    for (i = 1; i <= N; i++) {
+      var j0 = 0, min = new Float64Array(N + 1).fill(1e9), used = new Uint8Array(N + 1);
+      p[0] = i;
+      do {
+        used[j0] = 1;
+        var i0 = p[j0], delta = 1e9, j1 = 0;
+        for (j = 1; j <= N; j++) if (!used[j]) {
+          var cur = (i0 <= R && j <= C ? Math.min(NONE, D[i0 - 1][j - 1]) : NONE) - u[i0] - v[j];
+          if (cur < min[j]) { min[j] = cur; way[j] = j0; }
+          if (min[j] < delta) { delta = min[j]; j1 = j; }
+        }
+        for (j = 0; j <= N; j++) if (used[j]) { u[p[j]] += delta; v[j] -= delta; } else min[j] -= delta;
+        j0 = j1;
+      } while (p[j0]);
+      do { j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0);
+    }
+    var out = D.map(function () { return -1; });
+    for (j = 1; j <= C; j++) if (p[j] && p[j] <= R && D[p[j] - 1][j - 1] < NONE) out[p[j] - 1] = j - 1;
+    return out;
+  }
+
+  // ---- 写真を開く・全体の流れ
+
+  function loadImage(src) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { reject(new Error('写真を開けませんでした。もう一度撮ってください。')); };
+      img.src = src;
+    });
+  }
+  function toCanvas(img, maxW) {
+    var k = Math.min(1, maxW / Math.max(img.naturalWidth, img.naturalHeight)), cv = document.createElement('canvas');
+    cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+    cv.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0, cv.width, cv.height);
+    return cv;
+  }
+  function pixels(cv) { return cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, cv.width, cv.height); }
+  function getTemplates() {
+    if (templates) return Promise.resolve();
+    return loadImage('data:image/jpeg;base64,' + BOARD_CARD_SHEET.replace(/-/g, '+').replace(/_/g, '/')).then(function (img) { templates = makeTemplates(toGray(pixels(toCanvas(img, 4000)))); });
+  }
+  /** 見比べるための小さな切り抜き(傾きを直した色つき) */
+  function thumb(src, H, x0, y0, w, h, k) {
+    var W = Math.round(w * k), K = Math.round(h * k), cv = document.createElement('canvas'), ctx, out, d;
+    cv.width = W; cv.height = K; ctx = cv.getContext('2d'); out = ctx.createImageData(W, K); d = out.data;
+    for (var y = 0, o = 0; y < K; y++) for (var x = 0; x < W; x++, o += 4) {
+      var p = mapXY(H, x0 + (x + 0.5) / k, y0 + (y + 0.5) / k), u = Math.max(0, Math.min(src.width - 2, p[0] - 0.5)), v = Math.max(0, Math.min(src.height - 2, p[1] - 0.5));
+      var i = Math.floor(u), j = Math.floor(v), f = u - i, e = v - j, a = (j * src.width + i) * 4, b = a + src.width * 4;
+      for (var c = 0; c < 3; c++) d[o + c] = Math.min(255, 1.15 * ((src.data[a + c] * (1 - f) + src.data[a + 4 + c] * f) * (1 - e) + (src.data[b + c] * (1 - f) + src.data[b + 4 + c] * f) * e));
+      d[o + 3] = 255;
+    }
+    ctx.putImageData(out, 0, 0);
+    return cv.toDataURL('image/jpeg', 0.75);
+  }
+  function pause() { return new Promise(function (r) { setTimeout(r, 0); }); }
+
+  /** 撮影日(JPEG に書いてあるときだけ)。'2026-12-23' の形。分からなければ '' */
+  function takenDate(file) {
+    if (!file || !file.slice || !window.FileReader) return Promise.resolve('');
+    return new Promise(function (resolve) {
+      var fr = new FileReader();
+      fr.onerror = function () { resolve(''); };
+      fr.onload = function () { try { resolve(exifDate(new DataView(fr.result))); } catch (e) { resolve(''); } };
+      fr.readAsArrayBuffer(file.slice(0, 131072));
+    });
+  }
+  function exifDate(v) {
+    if (v.getUint16(0) !== 0xFFD8) return '';
+    for (var p = 2; p + 4 < v.byteLength; p += 2 + v.getUint16(p + 2)) {
+      if (v.getUint8(p) !== 0xFF) return '';
+      if (v.getUint16(p) !== 0xFFE1 || v.getUint32(p + 4) !== 0x45786966) continue;
+      var t = p + 10, le = v.getUint16(t) === 0x4949;
+      var find = function (dir, tag) { for (var i = 0, n = v.getUint16(dir, le); i < n; i++) if (v.getUint16(dir + 2 + i * 12, le) === tag) return v.getUint32(dir + 2 + i * 12 + 8, le); return 0; };
+      var sub = find(t + v.getUint32(t + 4, le), 0x8769), at = sub && find(t + sub, 0x9003);
+      if (!at) return '';
+      for (var s = '', i = 0; i < 10; i++) s += String.fromCharCode(v.getUint8(t + at + i));
+      return /^\d{4}:\d\d:\d\d$/.test(s) ? s.replace(/:/g, '-') : '';
+    }
+    return '';
+  }
+
+  /**
+   * 写真を読む。people は登録してある方 [{id, name, here(その部の受付済みか)}]。
+   * 返り値 { taken, rows: [{ side, row, userId(分からなければ ''), sure, nameImg, slots: [{name(札なし・読めないときは ''), sure, empty(札なし), img}] ×4 }] }。運動の札が1枚もない行は返さない
+   */
+  function read(file, people) {
+    var url = URL.createObjectURL(file), taken = '', image, src, G, H, rows = [], drawn = [];
+    return getTemplates().then(function () { return takenDate(file); }).then(function (d) { taken = d; return loadImage(url); }).then(function (img) {
+      var cv = toCanvas(img, 2016);
+      image = pixels(cv); cv.width = cv.height = 1;
+      G = toGray(image);
+      return pause();
+    }).then(function () {
+      H = findBoard(G);
+      if (!H) throw new Error('ボードの表を見つけられませんでした。ボード全体が入るように、正面から明るいところで、ぶれないように撮り直してください。');
+      return people.reduce(function (p, u, i) { return p.then(function () { drawn.push(drawName(u.name)); return i % 12 ? null : pause(); }); }, Promise.resolve());
+    }).then(function () {
+      var jobs = [];
+      BOARD_HALVES.forEach(function (half) { for (var r = 0; r < BOARD_ROWS; r++) jobs.push([half, r]); });
+      return jobs.reduce(function (p, job) { return p.then(function () { readRow(job[0], job[1]); return pause(); }); }, Promise.resolve());
+    }).then(function () {
+      var named = rows.filter(function (r) { return r.cols; });
+      var D = named.map(function (r) { return drawn.map(function (c) { return c ? difference(r.cols, c) : 9; }); });
+      // 受付済みの方を少しだけ優先して結ぶ(確かかどうかは、優先を入れない元の値で決める)
+      matchOneToOne(D.map(function (r) { return r.map(function (d, j) { return people[j].here ? d - 0.04 : d; }); })).forEach(function (k, i) {
+        if (k < 0) return;
+        var next = Math.min.apply(null, D[i].filter(function (d, j) { return j !== k; }).concat([9]));
+        named[i].userId = people[k].id;
+        named[i].sure = D[i][k] < 0.8 && next - D[i][k] > 0.06;
+      });
+      rows.forEach(function (r) { delete r.cols; });
+      return { taken: taken, rows: rows };
+    }).then(function (res) { URL.revokeObjectURL(url); return res; }, function (err) { URL.revokeObjectURL(url); throw err; });
+
+    function readRow(half, row) {
+      var slots = readPair(G, H, row, half.pairs[0]).concat(readPair(G, H, row, half.pairs[1])), y = row * BOARD_ROW_H;
+      if (!slots.some(function (s) { return s && s.score >= 0.7; })) return; // 札のない行(札入れ・磁石の行など。ぼけた写真では何もない行も0.6くらいになる)
+      rows.push({
+        side: half === BOARD_HALVES[0] ? 'left' : 'right', row: row, userId: '', sure: false, cols: photoName(G, H, row, half),
+        nameImg: thumb(image, H, half.name[0] + 6, y - 2, half.name[1] - half.name[0] - 6, BOARD_ROW_H + 4, 1.4),
+        slots: slots.map(function (s, k) {
+          var pair = half.pairs[k >> 1];
+          s = s || { name: '', empty: true, sure: false, score: 0, gap: 0, wide: false }; // 札なし。照り返しで消えただけのこともある
+          var a = s.wide ? pair[1] - 46 : pair[k & 1] - 4, b = s.wide ? pair[1] + 46 : pair[(k & 1) + 1] + 4;
+          return { name: s.name, sure: s.sure, empty: !!s.empty, score: s.score, gap: s.gap, img: thumb(image, H, a, y - 4, b - a, BOARD_ROW_H + 8, 1.4) };
+        }),
+      });
+    }
+  }
+  return { read: read };
+})();
 
 // ---------------------------------------------------------------- 1d 脳トレ記録
 
@@ -6958,7 +7637,48 @@ var Actions = {
     var c = bulkCard(userId);
     if (!c || c.already) return;
     c.slots[j] = value || '';
-    if (value) c.checked = true;
+    c.touched = true;
+    if (c.check) c.check.slots[j] = false; // 手で選んだコマは確かめ済み
+    if (value && !bulkNeedsCheck(c)) c.checked = true;
+    bulkRerender();
+  },
+  /** ボードの写真を端末の中で読み取り、一覧に入れる(保存はしない) */
+  bulkPhoto: function (file, input) {
+    var b = S.bulk;
+    if (input) input.value = '';
+    if (!file || !b || b.status !== 'input' || b.saving || b.reading) return;
+    b.reading = true;
+    b.photoError = '';
+    b.message = '';
+    bulkRerender();
+    var here = {};
+    b.cards.forEach(function (c) { here[c.userId] = true; });
+    BoardReader.read(file, S.users.map(function (u) { return { id: u.id, name: u.name, here: !!here[u.id] }; })).then(function (res) {
+      if (S.bulk !== b) return;
+      b.reading = false;
+      if (!res.rows.length) throw new Error('運動の札を読み取れませんでした。ボード全体が入るように、明るいところで撮り直してください。');
+      var d = res.taken.split('-');
+      if (res.taken && res.taken !== S.today && !window.confirm('この写真は' + Number(d[1]) + '月' + Number(d[2]) + '日に撮ったものです。今日の写真ではないようですが、このまま入れますか?')) {
+        if (bulkOnScreen()) bulkRerender();
+        return;
+      }
+      b.photoResult = bulkApplyBoard(b.cards, res.rows);
+      b.photoResult.noDate = !res.taken;
+      if (bulkOnScreen()) bulkRerender();
+    }).catch(function (err) {
+      if (S.bulk !== b) return;
+      b.reading = false;
+      b.photoError = String((err && err.message) || err);
+      if (bulkOnScreen()) bulkRerender();
+    });
+  },
+  /** だれの札か決まらなかった行を、選んだ方に入れる */
+  bulkPhotoAssign: function (i, userId) {
+    var b = S.bulk, c = bulkCard(userId), row = b && b.photoResult && b.photoResult.rest[i];
+    if (!row || !c || c.already || b.saving || c.slots.some(Boolean)) return;
+    bulkFillFromRow(c, row, true);
+    b.photoResult.rest.splice(i, 1);
+    b.photoResult.filled++;
     bulkRerender();
   },
   bulkOther: function (userId, value) {
@@ -6969,6 +7689,8 @@ var Actions = {
     var c = bulkCard(userId);
     if (!c || c.already) return;
     c.checked = !!on;
+    c.touched = true;
+    if (on) c.check = null; // 職員が確かめた
     bulkRerender();
   },
   bulkCopy: function (userId) {
@@ -6977,6 +7699,8 @@ var Actions = {
     var p = bulkPrevious(S.bulk.cards, userId);
     if (!p) return;
     c.slots = p.slots.slice();
+    c.touched = true;
+    c.photo = c.check = c.empty = null;
     if (p.slots.indexOf(OTHER_EXERCISE_ID) >= 0 && !String(c.otherText || '').trim()) c.otherText = p.otherText;
     c.checked = true;
     bulkRerender();
@@ -7007,6 +7731,8 @@ var Actions = {
       if (S.bulk !== b) return;
       b.saving = false;
       b.status = 'done';
+      b.cards = []; // 写真の切り抜きも残さない
+      b.photoResult = null;
       b.results = (res && res.results) || [];
       if (bulkOnScreen()) return bulkRerender();
       // 保存の途中でほかの画面へ移っていたときは、受付画面の上に結果を出す
